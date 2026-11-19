@@ -1,0 +1,194 @@
+{
+ "model-color": {
+  "bottle": "model-color-bottle.webp",
+  "bottleMono": "model-color-bottle-mono.webp",
+  "ratio": 0.6246,
+  "paint": "model-color-paint.webp",
+  "paintArea": 0.074,
+  "cover": "cover-model-color.webp",
+  "banner": "model-color-banner.webp"
+ },
+ "liquid-metal": {
+  "bottle": "liquid-metal-bottle.webp",
+  "bottleMono": "liquid-metal-bottle-mono.webp",
+  "ratio": 0.8712,
+  "paint": "liquid-metal-paint.webp",
+  "paintArea": 0.11,
+  "cover": "cover-model-color.webp"
+ },
+ "model-air": {
+  "bottle": "model-air-bottle.webp",
+  "bottleMono": "model-air-bottle-mono.webp",
+  "ratio": 0.6246,
+  "paint": "model-air-paint.webp",
+  "paintArea": 0.113,
+  "cover": "cover-model-air.webp",
+  "banner": "model-air-banner.webp"
+ },
+ "metal-color": {
+  "bottle": "metal-color-bottle.webp",
+  "bottleMono": "metal-color-bottle-mono.webp",
+  "ratio": 0.8089,
+  "cover": "cover-metal-color.webp",
+  "banner": "metal-color-banner.webp"
+ },
+ "surface-primer": {
+  "bottle": "surface-primer-bottle.webp",
+  "bottleMono": "surface-primer-bottle-mono.webp",
+  "ratio": 0.6246,
+  "cover": "cover-model-air.webp"
+ },
+ "game-color": {
+  "bottle": "game-color-bottle.webp",
+  "bottleMono": "game-color-bottle-mono.webp",
+  "ratio": 0.6246,
+  "paint": "game-color-paint.webp",
+  "paintArea": 0.097,
+  "cover": "cover-game-color-newic.webp",
+  "banner": "game-color-banner.webp"
+ },
+ "xpress-color": {
+  "bottle": "xpress-color-bottle.webp",
+  "bottleMono": "xpress-color-bottle-mono.webp",
+  "ratio": 0.6246,
+  "paint": "xpress-color-paint.webp",
+  "paintArea": 0.07,
+  "cover": "cover-game-color-newic.webp"
+ },
+ "game-air": {
+  "bottle": "game-air-bottle.webp",
+  "bottleMono": "game-air-bottle-mono.webp",
+  "ratio": 0.6246,
+  "paint": "game-air-paint.webp",
+  "paintArea": 0.074,
+  "cover": "cover-game-air.webp",
+  "banner": "game-air-banner.webp"
+ },
+ "true-metallic": {
+  "bottle": "true-metallic-bottle.webp",
+  "bottleMono": "true-metallic-bottle-mono.webp",
+  "ratio": 0.6308,
+  "cover": "cover-true-metallic-metal.webp",
+  "banner": "true-metallic-banner.webp"
+ },
+ "mecha-color": {
+  "bottle": "mecha-color-bottle.webp",
+  "bottleMono": "mecha-color-bottle-mono.webp",
+  "ratio": 0.6246,
+  "paint": "mecha-color-paint.webp",
+  "paintArea": 0.07,
+  "cover": "cover-mecha-color.webp",
+  "banner": "mecha-color-banner.webp"
+ },
+ "the-shifters": {
+  "bottle": "the-shifters-bottle.webp",
+  "bottleMono": "the-shifters-bottle-mono.webp",
+  "ratio": 0.9235
+ },
+ "squidmar": {
+  "bottle": "squidmar-bottle.webp",
+  "bottleMono": "squidmar-bottle-mono.webp",
+  "ratio": 0.5255,
+  "paint": "squidmar-paint.webp",
+  "paintArea": 0.066,
+  "cover": "cover-squidmar-color.webp",
+  "banner": "squidmar-banner.webp"
+ },
+ "aerosol": {
+  "bottle": "aerosol-bottle.webp",
+  "bottleMono": "aerosol-bottle-mono.webp",
+  "ratio": 0.6443,
+  "cover": "cover-vallejo-hobby-spray-paint-cc063-rev00.webp"
+ },
+ "wash-fx": {
+  "bottle": "wash-fx-bottle.webp",
+  "bottleMono": "wash-fx-bottle-mono.webp",
+  "ratio": 1.2723,
+  "cover": "cover-model-wash-vallejo-286x600.webp"
+ },
+ "pigment-fx": {
+  "bottle": "pigment-fx-bottle.webp",
+  "bottleMono": "pigment-fx-bottle-mono.webp",
+  "ratio": 1.5253,
+  "cover": "cover-pigmentfx.webp"
+ },
+ "artist-acrylic": {
+  "bottle": "artist-acrylic-bottle.webp",
+  "bottleMono": "artist-acrylic-bottle-mono.webp",
+  "ratio": 0.4126,
+  "paint": "artist-acrylic-paint.webp",
+  "paintArea": 0.027,
+  "cover": "cover-acrylic-artist-color-vallejo-423x600.webp"
+ },
+ "studio-acrylic": {
+  "bottle": "studio-acrylic-bottle.webp",
+  "bottleMono": "studio-acrylic-bottle-mono.webp",
+  "ratio": 0.3564,
+  "paint": "studio-acrylic-paint.webp",
+  "paintArea": 0.018,
+  "cover": "cover-acrylic-studio-vallejo-580x822.webp"
+ },
+ "artist-fluid": {
+  "bottle": "artist-fluid-bottle.webp",
+  "bottleMono": "artist-fluid-bottle-mono.webp",
+  "ratio": 0.6201,
+  "paint": "artist-fluid-paint.webp",
+  "paintArea": 0.051,
+  "cover": "cover-fluid-acrylic.webp"
+ },
+ "watercolor": {
+  "bottle": "watercolor-bottle.webp",
+  "bottleMono": "watercolor-bottle-mono.webp",
+  "ratio": 0.5212,
+  "paint": "watercolor-paint.webp",
+  "paintArea": 0.103,
+  "cover": "cover-acuarela-liquida-vallejo-580x822.webp"
+ },
+ "textile": {
+  "bottle": "textile-bottle.webp",
+  "bottleMono": "textile-bottle-mono.webp",
+  "ratio": 0.6869,
+  "paint": "textile-paint.webp",
+  "paintArea": 0.126,
+  "cover": "cover-textile-color-vallejo-286x600.webp"
+ },
+ "premium": {
+  "bottle": "premium-bottle.webp",
+  "bottleMono": "premium-bottle-mono.webp",
+  "ratio": 0.6322,
+  "paint": "premium-paint.webp",
+  "paintArea": 0.23,
+  "cover": "cover-premium-color.webp",
+  "banner": "premium-banner.webp"
+ },
+ "artist-mediums": {
+  "bottle": "artist-mediums-bottle.webp",
+  "bottleMono": "artist-mediums-bottle-mono.webp",
+  "ratio": 0.675,
+  "cover": "cover-textures-mediums-varnishes-vallejo-580x826.webp"
+ },
+ "diorama-fx": {
+  "cover": "cover-dioramafx.webp"
+ },
+ "weathering-fx": {
+  "cover": "cover-folletos-descargas-traz-286x600.webp"
+ },
+ "tools": {
+  "cover": "cover-vallejo-hobby-tools-580x821.webp"
+ },
+ "scenics": {
+  "cover": "cover-vallejo-scenics-300x630.webp"
+ },
+ "artist-textures": {
+  "cover": "cover-textures-mediums-varnishes-vallejo-580x826.webp"
+ },
+ "artist-varnish": {
+  "cover": "cover-textures-mediums-varnishes-vallejo-580x826.webp"
+ },
+ "gesso": {
+  "cover": "cover-textures-mediums-varnishes-vallejo-580x826.webp"
+ },
+ "market": {
+  "banner": "market-banner.webp"
+ }
+}

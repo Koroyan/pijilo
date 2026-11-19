@@ -1,0 +1,614 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Design tokens ───────────────────────── */
+@theme {
+  --color-ivory: #fff9f5;
+  --color-cream: #fff2e9;
+  --color-shell: #fbe9e1;
+  --color-blush: #f7ddda;
+  --color-apricot: #ebc0ad;
+  --color-rose: #d89599;
+  --color-rose-deep: #b0646b;
+  --color-cocoa: #704d43;
+  --color-cocoa-soft: #8a685d;
+  --color-espresso: #392f2c;
+  --color-paper: #fffdfb;
+  /* neutral backdrop behind product images (colors read true on it) */
+  --color-plate: #f4f0eb;
+
+  /* Accents taken from the PIJILO logo — used sparingly (the three hearts 💙💛🧡) */
+  --color-pj-blue: #3b6fe0;
+  --color-pj-sun: #f6b62b;
+  --color-pj-orange: #f07f2c;
+
+  --font-sans: var(--font-manrope), var(--font-noto-sans-georgian), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cormorant), var(--font-noto-serif-georgian), Georgia, serif;
+  /* condensed poster type of the Vallejo color charts (market only) */
+  --font-vx: var(--font-oswald), var(--font-noto-sans-georgian), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shadow-soft: 0 1px 2px rgb(112 77 67 / 0.06), 0 12px 32px -12px rgb(112 77 67 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(112 77 67 / 0.05), 0 28px 60px -24px rgb(112 77 67 / 0.32);
+  --shadow-polaroid: 0 1px 1px rgb(57 47 44 / 0.06), 0 14px 30px -10px rgb(57 47 44 / 0.28);
+
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-float-slow: float 10s ease-in-out infinite;
+  --animate-spin-slow: spin 38s linear infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--r, 0deg)); }
+  50% { transform: translate3d(0, -10px, 0) rotate(calc(var(--r, 0deg) + 3deg)); }
+}
+
+/* ───────────────────────── Base ───────────────────────── */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    background: var(--color-ivory);
+  }
+
+  body {
+    background: var(--color-ivory);
+    color: var(--color-espresso);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background: var(--color-blush);
+    color: var(--color-espresso);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cocoa);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  img {
+    -webkit-user-drag: none;
+  }
+}
+
+/* ───────────────────────── Typography ───────────────────────── */
+@layer components {
+  .t-display {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  .t-hero {
+    font-size: clamp(2.9rem, 1.55rem + 5.6vw, 5.9rem);
+    line-height: 0.96;
+  }
+
+  .t-h2 {
+    font-size: clamp(2.35rem, 1.5rem + 3.3vw, 4.1rem);
+    line-height: 1.02;
+  }
+
+  .t-h3 {
+    font-size: clamp(1.6rem, 1.25rem + 1.2vw, 2.1rem);
+    line-height: 1.1;
+  }
+
+  .t-display em,
+  .t-accent {
+    font-style: italic;
+    color: var(--color-rose-deep);
+  }
+
+  .on-dark .t-display em {
+    color: var(--color-apricot);
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-cocoa);
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 1.6rem;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.45;
+  }
+
+  .t-lead {
+    font-size: clamp(1.02rem, 0.96rem + 0.3vw, 1.18rem);
+    line-height: 1.65;
+    color: var(--color-cocoa);
+    text-wrap: pretty;
+  }
+
+  /* Georgian has no capitals (uppercase would switch to Mtavruli),
+     longer words and taller glyphs — tune it separately. */
+  :lang(ka) .t-display {
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.16;
+  }
+
+  :lang(ka) .t-hero {
+    font-size: clamp(2.15rem, 1.2rem + 3.9vw, 4.1rem);
+  }
+
+  :lang(ka) .t-h2 {
+    font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.9rem);
+  }
+
+  :lang(ka) .t-h3 {
+    font-size: clamp(1.2rem, 1.05rem + 0.6vw, 1.45rem);
+    line-height: 1.3;
+  }
+
+  :lang(ka) .t-display em,
+  :lang(ka) .t-accent {
+    font-style: normal;
+  }
+
+  :lang(ka) .eyebrow {
+    text-transform: none;
+    letter-spacing: 0.04em;
+    font-size: 0.8rem;
+  }
+
+  :lang(ka) .t-lead {
+    font-size: clamp(0.98rem, 0.93rem + 0.25vw, 1.1rem);
+    line-height: 1.75;
+  }
+
+  :lang(ru) .t-hero {
+    font-size: clamp(2.6rem, 1.45rem + 4.9vw, 5.3rem);
+  }
+
+  /* ───────── Buttons ───────── */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.6rem 0.5rem 1.6rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    line-height: 1.2;
+    transition:
+      background-color 0.35s var(--ease-soft),
+      color 0.35s var(--ease-soft),
+      box-shadow 0.35s var(--ease-soft),
+      transform 0.35s var(--ease-soft);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-primary {
+    background: var(--color-espresso);
+    color: var(--color-ivory);
+    box-shadow: 0 10px 24px -12px rgb(57 47 44 / 0.6);
+  }
+
+  .btn-primary:hover {
+    background: var(--color-cocoa);
+    box-shadow: 0 16px 32px -14px rgb(112 77 67 / 0.7);
+  }
+
+  .btn-primary .btn-dot {
+    background: var(--color-ivory);
+    color: var(--color-espresso);
+  }
+
+  .btn-dot {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+    transition: transform 0.45s var(--ease-soft);
+  }
+
+  .btn:hover .btn-dot {
+    transform: rotate(-45deg);
+  }
+
+  .btn:active {
+    transform: scale(0.98);
+  }
+
+  .link-quiet {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--color-cocoa);
+    min-height: 2.75rem;
+  }
+
+  .link-quiet::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0.55rem;
+    height: 1px;
+    background: currentColor;
+    transform-origin: right;
+    transform: scaleX(0.35);
+    opacity: 0.5;
+    transition: transform 0.5s var(--ease-soft), opacity 0.5s var(--ease-soft);
+  }
+
+  .link-quiet:hover::after {
+    transform-origin: left;
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+
+  /* ───────── Form fields ───────── */
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.7rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid rgb(112 77 67 / 0.2);
+    background: rgb(255 253 251 / 0.85);
+    color: var(--color-espresso);
+    font-size: 16px; /* 16px stops iOS from zooming in on focus */
+    transition: border-color 0.3s var(--ease-soft), box-shadow 0.3s var(--ease-soft);
+  }
+
+  .field::placeholder {
+    color: rgb(112 77 67 / 0.5);
+  }
+
+  .field:focus {
+    outline: none;
+    border-color: var(--color-cocoa);
+    box-shadow: 0 0 0 3px rgb(216 149 153 / 0.3);
+  }
+
+  .field-error,
+  .field-error:focus {
+    border-color: var(--color-rose-deep);
+    box-shadow: 0 0 0 3px rgb(216 149 153 / 0.35);
+  }
+
+  /* ───────── Surfaces ───────── */
+  .polaroid {
+    background: var(--color-paper);
+    padding: 0.55rem 0.55rem 0;
+    border-radius: 4px;
+    box-shadow: var(--shadow-polaroid);
+  }
+
+  .arch {
+    border-radius: 999px 999px 1.75rem 1.75rem;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Delicate paper grain used on a few surfaces */
+  .grain {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: 0.35;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .44 0 0 0 0 .3 0 0 0 0 .26 0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  .hairline {
+    border-color: rgb(112 77 67 / 0.14);
+  }
+}
+
+/* ───────────────────────── Load-in choreography (CSS only, no JS needed) ───────────────────────── */
+@keyframes rise {
+  from { opacity: 0; transform: translate3d(0, 22px, 0); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+@keyframes unveil {
+  from { clip-path: inset(100% 0 0 0 round 999px 999px 28px 28px); transform: translate3d(0, 40px, 0) scale(1.04); }
+  to { clip-path: inset(0 0 0 0 round 999px 999px 28px 28px); transform: none; }
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: translate3d(-12px, 30px, 0) rotate(-14deg); }
+  to { opacity: 1; transform: rotate(var(--r, -6deg)); }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.intro-rise {
+  animation: rise 1s var(--ease-soft) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.intro-unveil {
+  animation: unveil 1.35s var(--ease-soft) both;
+  animation-delay: var(--d, 150ms);
+}
+
+.intro-settle {
+  animation: settle 1.2s var(--ease-soft) both;
+  animation-delay: var(--d, 700ms);
+}
+
+.intro-fade {
+  animation: fade 1.4s var(--ease-soft) both;
+  animation-delay: var(--d, 900ms);
+}
+
+.intro-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.6s var(--ease-soft) forwards;
+  animation-delay: var(--d, 1100ms);
+}
+
+@keyframes marquee {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+.marquee-track {
+  animation: marquee 48s linear infinite;
+}
+
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Short laptop screens: keep the hero CTA above the fold */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .t-hero { font-size: 4.4rem; }
+  :lang(ka) .t-hero { font-size: 3.3rem; }
+  :lang(ru) .t-hero { font-size: 4rem; }
+}
+
+/* Modern lining figures for prices and sizes (Cormorant defaults to old-style numerals) */
+.t-display,
+.nums,
+.font-display {
+  font-variant-numeric: lining-nums proportional-nums;
+  font-feature-settings: "lnum" 1, "pnum" 1;
+}
+
+/* Heart burst on order clicks */
+.heart-particle {
+  position: fixed;
+  z-index: 100;
+  width: calc(13px * var(--s, 1));
+  height: calc(12px * var(--s, 1));
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: heart-pop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes heart-pop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
+  70% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--rot));
+  }
+}
+
+/* Little tail for the mascot's speech bubble */
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  background: var(--color-paper);
+  transform: rotate(45deg) skew(8deg, 8deg);
+  border-radius: 2px;
+  box-shadow: 1px 1px 0 rgb(112 77 67 / 0.08);
+}
+
+/* Cart sheet: bottom sheet on phones, right-hand drawer from md up */
+dialog.sheet {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+dialog.sheet::backdrop {
+  background: rgb(43 34 31 / 0.45);
+  backdrop-filter: blur(3px);
+}
+
+dialog.sheet .sheet-panel {
+  position: absolute;
+  inset: auto 0 0 0;
+  max-height: 88dvh;
+  border-radius: 1.75rem 1.75rem 0 0;
+}
+
+dialog.sheet[open] .sheet-panel {
+  animation: sheet-up 0.45s var(--ease-soft);
+}
+
+@media (min-width: 768px) {
+  dialog.sheet .sheet-panel {
+    inset: 0 0 0 auto;
+    width: min(440px, 100vw);
+    max-height: none;
+    border-radius: 1.75rem 0 0 1.75rem;
+  }
+
+  dialog.sheet[open] .sheet-panel {
+    animation: sheet-left 0.45s var(--ease-soft);
+  }
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes sheet-left {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+
+/* Native dialog (lightbox) */
+dialog.lightbox {
+  max-width: 100vw;
+  max-height: 100dvh;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ivory);
+}
+
+dialog.lightbox::backdrop {
+  background: rgb(43 34 31 / 0.88);
+  backdrop-filter: blur(6px);
+}
+
+dialog.lightbox[open] {
+  animation: fade 0.35s var(--ease-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ───────────────────────── Vallejo market theme ─────────────────────────
+   Market pages render inside <div class="vx">. Dark like the Vallejo color-chart
+   covers; product images keep a light neutral plate so paint colors read true. */
+:root:has(.vx) {
+  color-scheme: dark;
+  --color-ivory: #0e0e0f;
+  --color-paper: #18181a;
+  --color-cream: #222225;
+  --color-shell: #131315;
+  --color-blush: #2d2a29;
+  --color-apricot: #3b2a21;
+  --color-rose: #ff8a4c;
+  --color-rose-deep: #ff6b2c;
+  --color-cocoa: #b9b4ad;
+  --color-cocoa-soft: #8d8882;
+  --color-espresso: #f5f2ed;
+  --color-plate: #e8e5e0;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.35), 0 14px 34px -14px rgb(0 0 0 / 0.7);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 28px 60px -24px rgb(0 0 0 / 0.8);
+}
+
+:root:has(.vx) .field {
+  background: #131315;
+  border-color: rgb(255 255 255 / 0.12);
+}
+:root:has(.vx) .field::placeholder {
+  color: rgb(255 255 255 / 0.32);
+}
+:root:has(.vx) .field:focus {
+  border-color: rgb(255 255 255 / 0.4);
+  box-shadow: 0 0 0 3px rgb(255 107 44 / 0.28);
+}
+:root:has(.vx) .field-error,
+:root:has(.vx) .field-error:focus {
+  border-color: var(--color-rose-deep);
+}
+:root:has(.vx) dialog.sheet::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+:root:has(.vx) .btn-primary {
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.9);
+}
+
+/* Poster headline (Latin/Cyrillic in condensed caps, Georgian falls back to Noto Sans Georgian bold). */
+.vx-title {
+  font-family: var(--font-vx);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.92;
+}
+.vx-kicker {
+  font-family: var(--font-vx);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+/* the orange "COLOR CHART" tag from the brochure covers */
+.vx-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--color-rose-deep);
+  color: #fff;
+  font-family: var(--font-vx);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 10.5px;
+  padding: 0.28rem 0.7rem;
+  line-height: 1;
+}

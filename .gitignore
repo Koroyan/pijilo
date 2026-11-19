@@ -1,0 +1,19 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+.env*.local
+.vercel
+
+# Vallejo import cache
+scripts/vallejo/.cache
+
+# Supplier source files (catalog PDFs, price lists, raw photos; ~200 MB) — kept locally, not needed to build the site
+/vallejo/
+
+# Local Claude Code settings
+/.claude/
+
+# Python bytecode
+__pycache__/

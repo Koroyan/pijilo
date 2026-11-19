@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -2 356 104" width="356" height="104" fill="none" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+  <title>PIJILO</title>
+  <g stroke="#3B6FE0">
+    <path d="M9 91V9H33A23 23 0 0 1 33 55H9"/>
+    <path d="M88 9V91"/>
+  </g>
+  <g stroke="#F5AD22">
+    <path d="M149 9V72A19 19 0 0 1 116.6 85.4"/>
+    <path d="M181 9V91"/>
+  </g>
+  <g stroke="#F07F2C">
+    <path d="M213 9V91H250"/>
+    <circle cx="305" cy="50" r="42"/>
+  </g>
+</svg>

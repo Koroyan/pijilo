@@ -1,0 +1,185 @@
+{
+  "_about": "Real Vallejo photos taken from the official catalogs / color charts (vallejo/*.pdf, vallejo/charts/*.pdf). Codes were read from each bottle label. products → exact product photo (vallejo/photos/charts/<ref>.png); lineBottles → example bottle of the range; banners → wide artwork for range headers; covers → brochure covers (vallejo/photos/categories).",
+  "products": {
+    "Catalogo_2026-R02.pdf": {
+      "201": "70.909", "495": "71.006", "793": "77.701", "1376": "70.601", "1435": "72.006", "2087": "72.459",
+      "2140": "76.010", "2291": "69.056", "465": "70.793", "1577": "73.201", "1581": "73.200",
+      "336": "70.141", "355": "70.202", "548": "71.646", "559": "71.214", "563": "71.186", "1922": "80.260", "1926": "80.261",
+      "3849": ["26.230", "26.235"],
+      "6302": "T03004", "6306": "T06011", "6310": "T06012", "6349": "T06007", "6373": "T09001", "6377": "T06006",
+      "6381": ["T04001", "T04002", "T04003", "T04004"], "6353": "T15002", "6357": "T15001", "6401": "T15004", "6405": "T15003",
+      "6409": ["T07001", "T07002", "T07003", "T07004", "T07005", "T07006"], "6413": ["T07007", "T07008", "T07009", "T07010", "T07011"],
+      "6428": "T12005", "6440": "T12002", "6498": "T12006", "6508": "26.005", "6536": "T13001", "6574": "T14002",
+      "5398": "B01100", "5414": "B01050", "5410": "B01040", "5406": "B01030", "5402": "B01020", "5370": "B01000",
+      "5374": "B01001", "5386": "B01002", "5390": "B01003", "5394": "B01004", "5378": "B01990", "5382": "B01991",
+      "5449": "B02100", "5465": "B02050", "5461": "B02040", "5457": "B02030", "5453": "B02020", "5421": "B02000",
+      "5425": "B02001", "5437": "B02002", "5441": "B02003", "5445": "B02004", "5429": "B02990", "5433": "B02991",
+      "5504": "B03000", "5496": "B03001", "5488": "B03002", "5480": "B03003", "5472": "B03020", "5476": "B03030",
+      "5484": "B07001", "5492": "B07002", "5500": "B07003", "5508": "B07004", "5535": "B03990", "5539": "B07990",
+      "5531": "B04002", "5527": "B04004", "5523": "B04006", "5519": "B04008", "5515": "B04010",
+      "5594": "B06002", "5578": "B06004", "5550": "B06006", "5546": "B06008", "5566": "B05001", "5582": "B05002", "5554": "B05003",
+      "5605": "B08001", "5613": "B08002", "5621": "B08003", "5601": "B09001", "5609": "B09002", "5617": "B09003",
+      "6746": "75.018", "6750": "75.017", "6774": "75.011", "6787": "75.002", "6802": "75.003", "6815": "75.010", "6830": "75.013",
+      "6834": "75.012", "6854": "75.020", "6893": ["75.043", "75.042"], "6902": "75.014", "6928": "75.022", "6952": "75.016",
+      "6975": ["75.019", "75.023"], "6988": ["75.024", "75.025"], "7005": "PAWA-010EN", "7018": "75.045", "7042": "75.004",
+      "7046": "75.009", "7061": ["75.026", "75.027"], "7074": "75.035", "7094": "75.040",
+      "7111": ["75.030", "75.029"], "7131": ["75.049", "75.047"], "7148": ["75.058", "75.059"], "7168": ["75.050", "75.051"],
+      "7185": ["75.065", "75.066"], "7219": ["75.056", "75.057"], "7245": ["75.069", "75.068"], "7284": ["75.071", "75.070"],
+      "7356": ["75.073", "75.072"], "7372": ["75.091", "75.090"]
+    },
+    "BA-CC079Catalago-2025-R01-Baja.pdf": {
+      "74": "16.804", "538": "21.002", "327": "68.424", "571": "33.110", "1031": "40.061", "913": "63.010",
+      "1091": ["71.099", "71.199"], "1095": ["71.061", "71.361", "71.161"], "1099": ["71.362", "71.462", "71.562"],
+      "1271": "28.530", "1279": "28.531", "1275": "28.532", "532": "22.998", "534": "21.999"
+    },
+    "charts/CC339-True_Metallic_Metal.pdf": {
+      "162": "77.157", "166": "77.146", "170": "77.129", "174": "77.122", "178": "77.111", "182": "77.128",
+      "186": "77.108", "190": "77.148", "194": "77.168", "204": "77.173", "208": "77.175"
+    },
+    "charts/CC331-R00-Diorama-FX-NewIC.pdf": {
+      "1795": "26.301", "1799": "26.310", "1803": "26.314", "1807": "26.318", "1811": "26.319", "1815": "26.322",
+      "1819": "26.305", "1823": "26.309", "1867": "26.217", "1871": "26.214", "1883": "26.219", "1887": "26.218",
+      "387": "26.202", "391": "26.213", "395": "26.808", "399": "26.223", "403": "26.212", "407": "26.807",
+      "411": "26.820", "415": "26.222", "419": "26.211", "423": "26.215", "427": "26.221", "431": "26.811",
+      "435": "26.220", "439": "26.204", "443": "26.231", "465": "26.809", "495": "26.201", "545": "26.203",
+      "549": "26.812", "553": "26.810", "557": "26.224"
+    },
+    "charts/CC329-R00-Model-Color-NewIC.pdf": {
+      "124": "70.999", "128": "70.800", "132": "70.864", "136": "70.996", "140": "70.997", "172": "70.811"
+    },
+    "charts/CC337-Mecha_Color_b.pdf": { "71": "69.012", "75": "70.643", "79": "69.505" },
+    "charts/CC346-Squidmar-Color.pdf": { "113": "74.254", "117": "74.256", "121": "74.264" }
+  },
+  "lineBottles": {
+    "model-color": ["Catalogo_2026-R02.pdf", 201],
+    "liquid-metal": ["Catalogo_2026-R02.pdf", 465],
+    "model-air": ["Catalogo_2026-R02.pdf", 495],
+    "metal-color": ["Catalogo_2026-R02.pdf", 793],
+    "surface-primer": ["Catalogo_2026-R02.pdf", 1376],
+    "game-color": ["Catalogo_2026-R02.pdf", 1435],
+    "xpress-color": ["Catalogo_2026-R02.pdf", 2087],
+    "game-air": ["Catalogo_2026-R02.pdf", 2140],
+    "true-metallic": ["charts/CC339-True_Metallic_Metal.pdf", 190],
+    "mecha-color": ["Catalogo_2026-R02.pdf", 2291],
+    "the-shifters": ["Catalogo_2026-R02.pdf", 2347],
+    "squidmar": ["charts/CC346-Squidmar-Color.pdf", 121],
+    "aerosol": ["Catalogo_2026-R02.pdf", 2575],
+    "wash-fx": ["charts/CC095-Model_Wash-Rev17-baja.pdf", 197],
+    "pigment-fx": ["charts/CC088-Pigments-Rev07-baja.pdf", 152],
+    "artist-acrylic": ["BA-CC079Catalago-2025-R01-Baja.pdf", 74],
+    "studio-acrylic": ["BA-CC079Catalago-2025-R01-Baja.pdf", 538],
+    "artist-fluid": ["BA-CC079Catalago-2025-R01-Baja.pdf", 327],
+    "watercolor": ["BA-CC079Catalago-2025-R01-Baja.pdf", 571],
+    "textile": ["BA-CC079Catalago-2025-R01-Baja.pdf", 1031],
+    "premium": ["BA-CC079Catalago-2025-R01-Baja.pdf", 913],
+    "artist-mediums": ["BA-CC079Catalago-2025-R01-Baja.pdf", 1114]
+  },
+  "blankCodeStrip": [
+    "model-color", "liquid-metal", "model-air", "metal-color", "surface-primer", "game-color", "xpress-color",
+    "game-air", "true-metallic", "mecha-color", "squidmar"
+  ],
+  "blankLabel": {
+    "_about": "Label areas printing the example bottle's own code & name, as [x0, y0, x1, y1] fractions of the trimmed bottle.",
+    "premium": [[0.33, 0.51, 0.69, 0.603]],
+    "textile": [[0.33, 0.72, 0.67, 0.815]],
+    "watercolor": [[0.24, 0.76, 0.76, 0.875]],
+    "artist-acrylic": [[0.24, 0.56, 0.76, 0.815]],
+    "studio-acrylic": [[0.26, 0.5, 0.74, 0.68]],
+    "artist-fluid": [[0.26, 0.735, 0.74, 0.94]]
+  },
+  "banners": {
+    "market": ["charts/CC329-R00-Model-Color-NewIC.pdf", 112],
+    "model-color": ["charts/CC329-R00-Model-Color-NewIC.pdf", 112],
+    "model-air": ["charts/CC340-R00-Model-Air-2026.pdf", 280],
+    "premium": ["charts/CC332-Premium_Color_b.pdf", 62],
+    "mecha-color": ["charts/CC337-Mecha_Color_b.pdf", 57],
+    "squidmar": ["charts/CC346-Squidmar-Color.pdf", 72],
+    "metal-color": ["charts/CC335-Metal_Color.pdf", 521],
+    "game-color": ["charts/CC266-Game_Color.pdf", 104],
+    "game-air": ["charts/CC298-Game_Air.pdf", 140],
+    "true-metallic": ["charts/CC339-True_Metallic_Metal.pdf", 156]
+  },
+  "colors": {
+    "_about": "Exact colors for ranges the catalogs don't swatch, sampled from the official charts by import.py. mode: where the swatch sits relative to its color number; clip: [x0,y0,x1,y1] page area holding the chart (skips set panels, other ranges and tables); white: whites printed without a swatch.",
+    "charts": [
+      { "pdf": "charts/CC346-Squidmar-Color.pdf", "line": "squidmar", "mode": "above" },
+      { "pdf": "charts/acrylic-artist-color-vallejo-CC015-rev10.pdf", "line": "artist-acrylic", "mode": "above" },
+      { "pdf": "charts/CC343-Fluid-Acrylic.pdf", "line": "artist-fluid", "mode": "right" },
+      { "pdf": "charts/acrylic-studio-vallejo-paints-CC021-Rev09.pdf", "line": "studio-acrylic", "mode": "above", "clip": [0, 0, 1180, 9999] },
+      { "pdf": "charts/acuarela-liquida-vallejo-CC033-Rev03.pdf", "line": "watercolor", "mode": "above", "sample": "left" },
+      { "pdf": "charts/textile-color-vallejo-Rev09.pdf", "line": "textile", "mode": "above", "clip": [0, 0, 560, 9999] },
+      { "pdf": "charts/CC332-Premium_Color_b.pdf", "line": "premium", "mode": "above", "clip": [340, 0, 9999, 9999] },
+      { "pdf": "Catalogo_2026-R02.pdf", "line": "surface-primer", "mode": "above", "pages": [48] },
+      { "pdf": "Catalogo_2026-R02.pdf", "line": "metal-color", "mode": "left", "pages": [44] }
+    ],
+    "white": ["16303", "17303", "18303", "33823", "39823"],
+    "fixed": { "_about": "Colors read by hand where the chart prints a texture photo instead of a swatch (mean color of that texture).", "72.611": "#969359" }
+  },
+  "exampleCover": { "75092": "true-metallic", "75093": "true-metallic" },
+  "clips": {
+    "_about": "Product photos cut from a catalog page (page = 0-based index, rect in page points): only the printed photos are kept, as laid out on the page. keep = the pieces to keep — boxes or {line: [x0,y0,x1,y1,halfWidth]} strips, optional shift [dx,dy].",
+    "T06002": { "pdf": "Catalogo_2026-R02.pdf", "page": 172, "rect": [60, 446, 151, 477] },
+    "T06003": { "pdf": "Catalogo_2026-R02.pdf", "page": 172, "rect": [180, 446, 271, 477] },
+    "T06004": { "pdf": "Catalogo_2026-R02.pdf", "page": 172, "rect": [180, 502, 271, 528] },
+    "T06005": { "pdf": "Catalogo_2026-R02.pdf", "page": 172, "rect": [60, 500, 151, 528] },
+    "T06010": { "pdf": "Catalogo_2026-R02.pdf", "page": 172, "rect": [322, 440, 536, 532] },
+    "90.014": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [375, 248, 535, 342], "keep": [{ "line": [381.8, 336.7, 529.3, 252.5, 2.2] }] },
+    "90.015": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [375, 248, 535, 342], "keep": [{ "line": [381.8, 336.7, 529.3, 252.5, 2.2] }] },
+    "90.025": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [375, 248, 535, 342], "keep": [{ "line": [381.8, 336.7, 529.3, 252.5, 2.2] }] },
+    "90.016": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [200, 350, 275, 410], "keep": [{ "line": [207, 394, 262.5, 364.5, 10] }] },
+    "90.017": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [200, 350, 275, 410], "keep": [{ "line": [207, 394, 262.5, 364.5, 10] }] },
+    "90.026": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [200, 350, 275, 410], "keep": [{ "line": [207, 394, 262.5, 364.5, 10] }] },
+    "90.011": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [200, 248, 535, 410], "keep": [{ "line": [381.8, 336.7, 529.3, 252.5, 2.2] }, { "line": [207, 394, 262.5, 364.5, 10], "shift": [200, -10] }] },
+    "90.012": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [200, 248, 535, 410], "keep": [{ "line": [381.8, 336.7, 529.3, 252.5, 2.2] }, { "line": [207, 394, 262.5, 364.5, 10], "shift": [200, -10] }] },
+    "90.024": { "pdf": "Catalogo_2026-R02.pdf", "page": 162, "rect": [200, 248, 535, 410], "keep": [{ "line": [381.8, 336.7, 529.3, 252.5, 2.2] }, { "line": [207, 394, 262.5, 364.5, 10], "shift": [200, -10] }] }
+  },
+  "examples": {
+    "_about": "Illustrative pictures (labelled as such) for products the PDFs have no photo of. {line} = that range's black & white bottle, {of} = another product's photo, {art} = scripts/vallejo/art/<name>.svg, [pdf, xref] or a clip = a picture from the PDFs.",
+    "26.657": { "line": "metal-color" },
+    "70.098": { "of": "70.252" },
+    "26.591": { "of": "26.201" },
+    "26.650": ["Catalogo_2026-R02.pdf", 5320], "27.650": ["Catalogo_2026-R02.pdf", 5320],
+    "28.650": ["Catalogo_2026-R02.pdf", 5320], "29.650": ["Catalogo_2026-R02.pdf", 5320],
+    "26.651": ["Catalogo_2026-R02.pdf", 5324], "27.651": ["Catalogo_2026-R02.pdf", 5324],
+    "28.651": ["Catalogo_2026-R02.pdf", 5324], "29.651": ["Catalogo_2026-R02.pdf", 5324],
+    "90.021": { "art": "o-rings" }, "90.022": { "art": "o-rings" }, "90.023": { "art": "o-rings" },
+    "F160019": { "art": "compressor" }, "F160187": { "art": "compressor-tank" }
+  },
+  "noPhoto": {
+    "_about": "Catalog photos that show something else (a generic box, a neighbour, another label): dropped, so the set's exact colors or an example picture show instead.",
+    "refs": [
+      "70.149", "70.257", "70.260", "71.181", "71.190", "72.448", "40.081", "41.081", "26.591",
+      "26.650", "27.650", "28.650", "29.650", "26.651", "27.651", "28.651", "29.651", "26.545", "28.545", "29.545"
+    ]
+  },
+  "covers": {
+    "model-color": "Model_Color.jpg",
+    "liquid-metal": "Model_Color.jpg",
+    "model-air": "Model_Air.jpg",
+    "surface-primer": "Model_Air.jpg",
+    "game-color": "Game_Color-NewIC.jpg",
+    "xpress-color": "Game_Color-NewIC.jpg",
+    "game-air": "Game_Air.jpg",
+    "mecha-color": "Mecha_Color.jpg",
+    "metal-color": "Metal_Color.jpg",
+    "true-metallic": "True_Metallic_Metal.jpg",
+    "premium": "Premium_Color.jpg",
+    "squidmar": "Squidmar_Color.jpg",
+    "diorama-fx": "DioramaFX.jpg",
+    "pigment-fx": "PigmentFX.jpg",
+    "weathering-fx": "folletos-descargas-TRAZ-286x600.jpg",
+    "wash-fx": "model-wash-vallejo-286x600.jpg",
+    "aerosol": "vallejo-hobby-spray-paint-CC063-rev00.jpg",
+    "tools": "vallejo-hobby-tools-580x821.jpg",
+    "scenics": "vallejo-scenics-300x630.jpg",
+    "artist-acrylic": "acrylic-artist-color-vallejo-423x600.jpg",
+    "studio-acrylic": "acrylic-studio-vallejo-580x822.jpg",
+    "artist-fluid": "Fluid_Acrylic.jpg",
+    "watercolor": "acuarela-liquida-vallejo-580x822.jpg",
+    "textile": "textile-color-vallejo-286x600.jpg",
+    "artist-mediums": "textures-mediums-varnishes-vallejo-580x826.jpg",
+    "artist-textures": "textures-mediums-varnishes-vallejo-580x826.jpg",
+    "artist-varnish": "textures-mediums-varnishes-vallejo-580x826.jpg",
+    "gesso": "textures-mediums-varnishes-vallejo-580x826.jpg"
+  }
+}

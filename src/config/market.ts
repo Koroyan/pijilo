@@ -1,0 +1,43 @@
+/**
+ * ─────────────────────────────────────────────────────────────
+ *  PIJILO Market (Vallejo) — business settings
+ *
+ *  Product data comes from the official Vallejo price lists:
+ *    npm run market:import   (reads ./vallejo/*.xlsx + *.pdf)
+ *  Prices on the site = Vallejo price (EUR) × multiplier × EUR→GEL rate,
+ *  rounded up to a whole lari. Change any of these numbers here.
+ * ─────────────────────────────────────────────────────────────
+ */
+export const market = {
+  /** Which Vallejo price is the base: "unit" = partner (dealer) price, "srp" = suggested retail price. */
+  priceBase: "unit" as "unit" | "srp",
+  /** Site price = base price × multiplier. */
+  multiplier: 3,
+  /** EUR → GEL. National Bank of Georgia official rate, valid from 2026-11-18. Update now and then. */
+  eurToGel: 2.8495,
+  rateDate: "2026-11-18",
+
+  /** Show the "official Vallejo partner" badge. Turn on once the partnership is official. */
+  officialPartner: false,
+
+  /** Products per "load more" step in the store grid. */
+  pageSize: 48,
+
+  /** Max quantity of one product per order. */
+  maxQty: 20,
+
+  /**
+   * Online payment (Flitt). In test mode the public Flitt test merchant is used and no real money moves.
+   * For live payments set FLITT_MERCHANT_ID and FLITT_SECRET_KEY (and FLITT_TEST_MODE=false) in the environment.
+   */
+  payment: {
+    provider: "flitt",
+    testMode: process.env.FLITT_TEST_MODE !== "false",
+  },
+} as const;
+
+/** Site price in GEL for a product's Vallejo prices (EUR). */
+export function priceGel(unitEur: number, srpEur: number | null): number {
+  const base = market.priceBase === "srp" && srpEur ? srpEur : unitEur;
+  return Math.ceil(base * market.multiplier * market.eurToGel);
+}
