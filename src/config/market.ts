@@ -13,9 +13,9 @@ export const market = {
   priceBase: "unit" as "unit" | "srp",
   /** Site price = base price × multiplier. */
   multiplier: 3,
-  /** EUR → GEL. National Bank of Georgia official rate, valid from 2026-11-18. Update now and then. */
-  eurToGel: 2.8495,
-  rateDate: "2026-11-18",
+  /** EUR → GEL. National Bank of Georgia official rate, valid from 2026-11-20 (nbg.gov.ge). Update now and then. */
+  eurToGel: 2.8547,
+  rateDate: "2026-11-20",
 
   /** Show the "official Vallejo partner" badge. Turn on once the partnership is official. */
   officialPartner: false,
