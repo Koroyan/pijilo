@@ -74,8 +74,9 @@ The 15% discount for two figurines is ready but **off**. Set `promotion.enabled:
 - **Search** (`src/lib/market/search.ts`) works in Georgian, English and Russian on every page language: names, codes,
   barcodes, color families ("წითელი"), product types ("ფუნჯი", "ლაქი", "აკრილი") and categories. Georgian and Russian
   word endings are ignored. To teach it a new word, add it to `NAME_WORDS` (from the English name) or `LINE_WORDS`.
-- **Prices:** `src/config/market.ts` → `priceBase` (`"unit"` = dealer price, `"srp"` = recommended retail),
-  `multiplier` (3) and `eurToGel`. Price = ⌈base € × multiplier × rate⌉ ₾. Prices are always re-checked on the server.
+- **Prices:** Price = ⌈base € × multiplier × rate⌉ ₾ (base = Vallejo partner price, multiplier 3). Change the formula,
+  the EUR rate (one click fetches the National Bank rate) and single prices in the **admin panel** (`/admin`);
+  `src/config/market.ts` only holds the starting values. Prices are always re-checked on the server.
 - **Official partner badge:** `officialPartner: true` in the same file.
 - **Payments (Flitt):** test mode by default. Live: set `FLITT_MERCHANT_ID`, `FLITT_SECRET_KEY`,
   `FLITT_TEST_MODE=false` (see `.env.example`). Flitt calls `/api/market/flitt-callback`; every new order and
@@ -126,6 +127,43 @@ The FAQ is also published as FAQPage structured data for Google.
 ### Social links
 `site.social`. Set a value to `null` to hide that network everywhere.
 
+## Admin panel (`/admin`)
+
+The owner's back office — works on a phone and on a computer, in Georgian.
+
+- **Sign in:** `/admin` with the password from `ADMIN_PASSWORD` (`.env.local` locally, the host's environment
+  variables online). 5 wrong passwords lock that device for 10 minutes. Changing the password signs everyone out.
+- **Dashboard:** today / 7 / 30 days revenue, profit, average order, a 30-day chart (site vs. shop), orders to ship,
+  new figurine requests, low stock, best sellers.
+- **Orders:** every web order (saved before payment, marked paid by Flitt) and every in-store sale. Change the status
+  (paid → shipped → completed, cancel, refund — stock goes back automatically), private notes, print, CSV export.
+- **Figurine requests:** the order form's requests with the customer's photos (private, admin only), status and
+  quick WhatsApp / Telegram / call buttons. Telegram notifications keep working as before.
+- **Products:** all Vallejo products + your own. Search by name, code or barcode, filters (low stock, sold out, on sale,
+  hidden, own), quick ± stock. Per product: manual price or the formula, "old price" for a sale (shown crossed out
+  with −X%), stock tracking (off = always available), hide from the shop, stock history, units sold, margin.
+- **Your own products** (`/admin/products/new`): scan the barcode (or type it), name, brand, category, size, photo
+  (resized automatically), cost and price (suggests cost × multiplier), sale price, stock. They appear in the market
+  at once, with their own page, cart and card payment — exactly like the Vallejo products.
+- **Scanner** (`/admin/scan`): phone camera or any USB barcode scanner (they type like a keyboard). Three modes:
+  *Receive* (+1 per scan, or a set quantity), *Sell* (in-store sale: cash / card / transfer, discount — stock and
+  statistics update), *Check* (price, stock, quick edit). An unknown barcode offers "add new product".
+  The camera only works on `https://` (the live site) or `localhost`; on a local network address use a USB scanner.
+- **Statistics:** 7 / 30 / 90 / 365 days, by category, channel and payment, best sellers with profit, stock value at
+  cost and at retail, slow movers. **Customers:** who buys and how much. CSV exports open in Excel.
+- **Settings:** price formula and EUR rate, delivery fees, low-stock level, a sale (−X%) on a whole range or category,
+  database backup download.
+
+**Data:** everything the admin panel stores lives in one SQLite file, `data/pijilo.db`, plus uploaded photos in
+`data/uploads/` (folder set by `DATA_DIR`). It is not in git — download a backup from Settings regularly.
+Without a database the shop still works on the plain catalog.
+
+## Legal pages
+
+`/ka/info/delivery`, `/returns`, `/terms`, `/privacy` (all languages) — linked in the footer and at checkout, as card
+payment providers require. Texts: `src/content/legal.ts`. Fill in the business details (registered name, ID code,
+address, email, phone) in `src/config/site.ts → legal`; empty values are hidden. Have a lawyer review the texts.
+
 ## Photos
 
 Each photo slot has a fixed file path. **Drop a photo at that path and it appears automatically** (restart `npm run dev` or redeploy).
@@ -163,16 +201,21 @@ To change captions or alt text, or to add or remove gallery items, edit `src/con
 `logo.png` and `mascot.png` were cut out of the logo shown on the Facebook page. For the sharpest result, replace them
 with the original files (transparent PNG or SVG) under the same names. An `.svg` with the same name takes priority.
 
-## Deploy (Vercel, recommended)
+## Deploy
 
-1. Push the folder to a GitHub repository.
-2. On vercel.com: **Add New → Project**, import the repository. Keep the defaults.
-3. Under **Environment Variables**, add `NEXT_PUBLIC_SITE_URL` = your final address (e.g. `https://pijilo.ge`).
-   It's used for SEO, the sitemap and social share previews.
-4. Deploy, then attach your domain under **Settings → Domains**.
+The admin panel keeps its data in a file (`data/`), so the site needs a **Node.js server with a persistent disk**:
+a small VPS (e.g. Hetzner, DigitalOcean), or Railway / Render / Fly.io with a mounted volume. Serverless hosting
+without a disk (plain Vercel) would lose orders and stock — don't use it for this site.
 
-Any Node.js host that runs `npm run build && npm start` also works.
-The site uses a small `src/proxy.ts`, which redirects `/` to the visitor's language, so a plain static export is not supported.
+1. Push the repository to GitHub and connect it to the host (Node 22+; build `npm run build`, start `npm start`).
+2. Mount a persistent volume and set `DATA_DIR` to it (e.g. `/data`).
+3. Environment variables (see `.env.example`): `NEXT_PUBLIC_SITE_URL` (e.g. `https://pijilo.ge`), `ADMIN_PASSWORD`
+   (a new, long one), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and for real payments `FLITT_MERCHANT_ID`,
+   `FLITT_SECRET_KEY`, `FLITT_TEST_MODE=false`.
+4. Attach the domain with HTTPS (needed for card payments and the phone-camera scanner).
+
+**Before launch:** business details in `site.ts → legal`, a new `ADMIN_PASSWORD`, live Flitt keys, real product
+photos, then place one real test order end to end. A plain static export is not supported (`src/proxy.ts`).
 
 ## Languages
 

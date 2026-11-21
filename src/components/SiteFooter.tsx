@@ -1,5 +1,7 @@
 import { ArrowUp } from "lucide-react";
 import type { Dictionary } from "@/i18n";
+import { site } from "@/config/site";
+import { legalPages, legalSlugs } from "@/content/legal";
 import { locales, localeMeta, type Locale } from "@/i18n/config";
 import { fill } from "@/lib/format";
 import { TriHearts } from "./art";
@@ -45,6 +47,18 @@ export function SiteFooter({ dict, locale, logo }: { dict: Dictionary; locale: L
                 ))}
               </ul>
             </nav>
+            <nav aria-label={dict.legal.heading}>
+              <p className="mb-3 text-xs font-semibold tracking-[0.14em] text-cocoa/70 [:lang(ka)_&]:tracking-[0.02em]">{dict.legal.heading}</p>
+              <ul className="grid grid-cols-2 gap-x-6 sm:grid-cols-1">
+                {legalSlugs.map((s) => (
+                  <li key={s}>
+                    <a href={`/${locale}/info/${s}`} className="inline-flex min-h-10 items-center text-[14px] text-cocoa transition-colors hover:text-espresso">
+                      {legalPages[s].title[locale]}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
             <div>
               <p className="mb-3 text-xs font-semibold tracking-[0.14em] text-cocoa/70 [:lang(ka)_&]:tracking-[0.02em]">{dict.contact.follow}</p>
               <SocialLinks dict={dict} variant="icon" />
@@ -60,7 +74,14 @@ export function SiteFooter({ dict, locale, logo }: { dict: Dictionary; locale: L
         </div>
 
         <div className="mt-12 flex flex-col-reverse gap-4 border-t border-cocoa/10 pt-6 text-[12.5px] text-cocoa/75 sm:flex-row sm:items-center sm:justify-between">
-          <p>{fill(dict.footer.rights, { year })}</p>
+          <p>
+            {fill(dict.footer.rights, { year })}
+            {site.legal.companyName && (
+              <span className="mt-1 block">
+                {[site.legal.companyName, site.legal.idCode && `${dict.legal.idCode}: ${site.legal.idCode}`, site.legal.address].filter(Boolean).join(" · ")}
+              </span>
+            )}
+          </p>
           <a href="#top" className="inline-flex min-h-11 items-center gap-2 font-semibold text-cocoa transition-colors hover:text-espresso">
             {dict.footer.backToTop}
             <ArrowUp className="size-3.5" strokeWidth={2} />

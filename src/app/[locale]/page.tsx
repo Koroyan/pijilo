@@ -7,6 +7,7 @@ import { isLocale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
 import { findPublicFile, resolveImage } from "@/lib/images";
 import { Contact } from "@/components/Contact";
+import { MarketPromo } from "@/components/MarketPromo";
 import { Delight } from "@/components/Delight";
 import { Faq, faqItems } from "@/components/Faq";
 import { GallerySection } from "@/components/GallerySection";
@@ -80,6 +81,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
         <Reviews dict={dict} locale={locale} />
         <Faq dict={dict} />
         <Contact dict={dict} mascot={mascot} />
+        <MarketPromo dict={dict} locale={locale} />
       </main>
 
       <SiteFooter dict={dict} locale={locale} logo={<Logo className="h-7 sm:h-8" />} />

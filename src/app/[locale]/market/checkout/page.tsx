@@ -55,6 +55,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
             t={{
               ...t,
               stockError: dict.market.stockError,
+              agree: { lead: dict.legal.agree, terms: dict.legal.terms, returns: dict.legal.returns },
               items: dict.cart.items,
               remove: dict.cart.remove,
               decrease: dict.cart.decrease,

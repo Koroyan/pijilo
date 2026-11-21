@@ -74,7 +74,21 @@ export const site = {
     percent: 15,
   },
 
-  /** Delivery fees in GEL. `null` means "price on request". */
+  /**
+   * Business details shown on the legal pages and in the footer (card payment providers require them).
+   * Fill these in before going live — empty (null) values are simply not shown.
+   */
+  legal: {
+    /** Registered name, e.g. "ი/მ …" or "შპს …". */
+    companyName: null as string | null,
+    /** საიდენტიფიკაციო კოდი / personal number of the entrepreneur. */
+    idCode: null as string | null,
+    address: null as string | null,
+    email: null as string | null,
+    phone: null as string | null,
+  },
+
+  /** Delivery fees in GEL (the admin panel can change them). `null` means "price on request". */
   delivery: {
     tbilisi: 5,
     regions: 10,

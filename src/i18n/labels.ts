@@ -5,6 +5,8 @@ export const headerLabels = (dict: Dictionary) => ({
   label: dict.nav.label,
   shop: dict.nav.shop,
   market: dict.nav.market,
+  shopHint: dict.nav.shopHint,
+  marketHint: dict.nav.marketHint,
   gallery: dict.nav.gallery,
   process: dict.nav.process,
   prices: dict.nav.prices,

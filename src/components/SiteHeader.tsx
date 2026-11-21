@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m } from "motion/react";
-import { ArrowUpRight, ShoppingBag } from "lucide-react";
+import { ArrowUpRight, Gift, Palette, ShoppingBag } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Locale } from "@/i18n/config";
 import { useCart } from "./CartContext";
@@ -12,6 +12,8 @@ type HeaderLabels = {
   label: string;
   shop: string;
   market: string;
+  shopHint: string;
+  marketHint: string;
   gallery: string;
   process: string;
   prices: string;
@@ -24,7 +26,7 @@ type HeaderLabels = {
   home: string;
 };
 
-export type HeaderPage = "home" | "shop" | "order" | "market";
+export type HeaderPage = "home" | "shop" | "order" | "market" | "info";
 
 const SECTIONS = ["gallery", "process", "prices"] as const;
 
@@ -53,7 +55,7 @@ export function SiteHeader({
 
   const onHome = page === "home";
   const prefix = onHome ? "" : `/${locale}`;
-  const orderHref = page === "shop" || page === "market" ? `/${locale}/order#order` : "#order";
+  const orderHref = page === "home" || page === "order" ? "#order" : `/${locale}/order#order`;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -107,7 +109,7 @@ export function SiteHeader({
       active: onHome && activeSection === id,
     })),
   ];
-  const mobileLinks = [...links, { id: "faq", href: `${prefix}#faq`, label: labels.faq, active: false }];
+  const mobileLinks = [...links.filter((l) => l.id !== "shop" && l.id !== "market"), { id: "faq", href: `${prefix}#faq`, label: labels.faq, active: false }];
 
   const solid = scrolled || menuOpen || !onHome;
 
@@ -215,8 +217,45 @@ export function SiteHeader({
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
             className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-cocoa/10 bg-ivory/95 backdrop-blur-xl lg:hidden"
           >
-            <nav aria-label={labels.label} className="mx-auto max-w-[1240px] px-4 pb-6 pt-2 sm:px-6">
-              <ul className="divide-y divide-cocoa/10">
+            <nav aria-label={labels.label} className="mx-auto max-w-[1240px] px-4 pb-6 pt-3 sm:px-6">
+              {/* the two sides of PIJILO */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <m.a
+                  href={`/${locale}/shop`}
+                  onClick={() => setMenuOpen(false)}
+                  aria-current={page === "shop" ? "page" : undefined}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className={`flex min-h-[136px] flex-col justify-between rounded-[1.5rem] bg-blush/80 p-4 text-espresso ${page === "shop" ? "ring-2 ring-rose-deep/50" : ""}`}
+                >
+                  <span className="grid size-10 place-items-center rounded-full bg-ivory text-rose-deep">
+                    <Gift className="size-5" strokeWidth={1.8} />
+                  </span>
+                  <span>
+                    <span className="block text-[17px] font-semibold leading-tight">{labels.shop}</span>
+                    <span className="mt-1 block text-[12.5px] leading-snug text-cocoa">{labels.shopHint}</span>
+                  </span>
+                </m.a>
+                <m.a
+                  href={`/${locale}/market`}
+                  onClick={() => setMenuOpen(false)}
+                  aria-current={page === "market" ? "page" : undefined}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.06, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className={`flex min-h-[136px] flex-col justify-between rounded-[1.5rem] bg-[#141416] p-4 text-[#f5f2ed] ${page === "market" ? "ring-2 ring-[#ff6b2c]/70" : ""}`}
+                >
+                  <span className="grid size-10 place-items-center rounded-full bg-[#ff6b2c] text-white">
+                    <Palette className="size-5" strokeWidth={1.8} />
+                  </span>
+                  <span>
+                    <span className="block text-[17px] font-semibold leading-tight">{labels.market}</span>
+                    <span className="mt-1 block text-[12.5px] leading-snug text-[#b9b4ad]">{labels.marketHint}</span>
+                  </span>
+                </m.a>
+              </div>
+              <ul className="mt-3 divide-y divide-cocoa/10">
                 {mobileLinks.map((link, i) => (
                   <m.li
                     key={link.id}
@@ -228,7 +267,7 @@ export function SiteHeader({
                       href={link.href}
                       onClick={() => setMenuOpen(false)}
                       aria-current={link.active ? "page" : undefined}
-                      className="flex min-h-14 items-center justify-between font-display text-[1.65rem] font-medium text-espresso [:lang(ka)_&]:text-xl [:lang(ka)_&]:font-semibold"
+                      className="flex min-h-[52px] items-center justify-between font-display text-[1.45rem] font-medium text-espresso [:lang(ka)_&]:text-lg [:lang(ka)_&]:font-semibold"
                     >
                       <span className="flex items-center gap-2.5">
                         {link.label}

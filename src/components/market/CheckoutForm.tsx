@@ -31,6 +31,7 @@ export type CheckoutLabels = {
   required: string;
   error: string;
   stockError: string;
+  agree: { lead: string; terms: string; returns: string };
   test: string;
   secure: string;
   emptyCart: string;
@@ -266,7 +267,7 @@ export function CheckoutForm({
 
         <div className="lg:hidden">
           <PayButton state={state} total={total} t={t} disabled={!ready} />
-          <PayFoot t={t} testMode={testMode} state={state} />
+          <PayFoot t={t} testMode={testMode} state={state} locale={locale} />
         </div>
       </div>
 
@@ -279,7 +280,7 @@ export function CheckoutForm({
           {summary}
           <div className="mt-5">
             <PayButton state={state} total={total} t={t} disabled={!ready} />
-            <PayFoot t={t} testMode={testMode} state={state} />
+            <PayFoot t={t} testMode={testMode} state={state} locale={locale} />
           </div>
         </div>
       </aside>
@@ -349,7 +350,7 @@ function PayButton({ state, total, t, disabled }: { state: string; total: number
   );
 }
 
-function PayFoot({ t, testMode, state }: { t: CheckoutLabels; testMode: boolean; state: string }) {
+function PayFoot({ t, testMode, state, locale }: { t: CheckoutLabels; testMode: boolean; state: string; locale: Locale }) {
   return (
     <div className="mt-3 space-y-2 text-center">
       {(state === "error" || state === "stock") && (
@@ -357,6 +358,16 @@ function PayFoot({ t, testMode, state }: { t: CheckoutLabels; testMode: boolean;
           {state === "stock" ? t.stockError : t.error}
         </p>
       )}
+      <p className="text-[12px] leading-relaxed text-cocoa/70">
+        {t.agree.lead}{" "}
+        <Link href={`/${locale}/info/terms`} target="_blank" className="underline underline-offset-2 hover:text-espresso">
+          {t.agree.terms}
+        </Link>{" "}
+        ·{" "}
+        <Link href={`/${locale}/info/returns`} target="_blank" className="underline underline-offset-2 hover:text-espresso">
+          {t.agree.returns}
+        </Link>
+      </p>
       <p className="flex items-center justify-center gap-1.5 text-[12.5px] text-cocoa/70">
         <Lock className="size-3.5" strokeWidth={2} />
         {t.secure}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { minPrice, products } from "@/config/products";
 import { site } from "@/config/site";
+import { getDelivery } from "@/lib/server/settings";
 import { getDictionary } from "@/i18n";
 import { isLocale, locales } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
@@ -44,6 +45,7 @@ export default async function ShopPage({ params }: { params: Promise<{ locale: s
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
   const t = dict.shop;
+  const delivery = getDelivery();
 
   const images = Object.fromEntries(products.map((p) => [p.id, resolveImage(p.image, locale)]));
 
@@ -70,8 +72,8 @@ export default async function ShopPage({ params }: { params: Promise<{ locale: s
   };
 
   const trust = [
-    { Icon: IconPin, label: dict.shipping.tbilisi.label, value: formatPrice(site.delivery.tbilisi) },
-    { Icon: IconMap, label: dict.shipping.regions.label, value: formatPrice(site.delivery.regions) },
+    { Icon: IconPin, label: dict.shipping.tbilisi.label, value: formatPrice(delivery.tbilisi) },
+    { Icon: IconMap, label: dict.shipping.regions.label, value: formatPrice(delivery.regions) },
     { Icon: IconGlobe, label: dict.shipping.international.label, value: dict.shipping.international.value },
   ];
 

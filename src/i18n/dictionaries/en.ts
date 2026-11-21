@@ -23,6 +23,8 @@ const en: Dictionary = {
   nav: {
     market: "Market",
     shop: "Figurines",
+    shopHint: "A personalized figurine from your photo",
+    marketHint: "Vallejo paints & tools",
     homeLink: "Home",
     faq: "FAQ",
     cart: "Cart",
@@ -142,7 +144,7 @@ const en: Dictionary = {
     addPhotos: "Add photos",
     photosHint: "Clear photos where the face is easy to see · up to {max}",
     photosRequired: "Please add at least one photo",
-    privacy: "Your photos are sent only to PIJILO and are not stored on the site.",
+    privacy: "Only the PIJILO team sees your photos — they are never published.",
     removePhoto: "Remove photo",
     preparing: "Preparing photos…",
     nameLabel: "Name",
@@ -371,6 +373,25 @@ const en: Dictionary = {
     title: "Order — PIJILO | Personalized figurine from your photo",
     description:
       "Order a personalized figurine in a minute: choose a size, add your photos and leave your contact details.",
+  },
+  marketPromo: {
+    eyebrow: "PIJILO Market",
+    title: "Vallejo paints — *all in one place*",
+    text: "{count} products for models, miniatures and fine art: paints, brushes and tools. Pay online, with delivery across Georgia.",
+    cta: "Visit the market",
+  },
+  legal: {
+    heading: "Information",
+    agree: "By paying you agree to the",
+    terms: "Terms & conditions",
+    returns: "Returns policy",
+    company: "Company",
+    idCode: "ID code",
+    address: "Address",
+    email: "Email",
+    phone: "Phone",
+    contactTitle: "Contact us",
+    review: "This text is for general information and is governed by the laws of Georgia.",
   },
   notFound: {
     title: "Page not found",

@@ -1,4 +1,5 @@
 import { site } from "@/config/site";
+import { getDelivery } from "@/lib/server/settings";
 import type { Dictionary } from "@/i18n";
 import { fill, formatPrice } from "@/lib/format";
 import { Accent } from "./Accent";
@@ -10,7 +11,7 @@ import { SocialLinks } from "./SocialLinks";
 export function Contact({ dict, mascot }: { dict: Dictionary; mascot: string | null }) {
   const s = dict.shipping;
   const c = dict.contact;
-  const d = site.delivery;
+  const d = { ...site.delivery, ...getDelivery() };
 
   const shipping = [
     { Icon: IconPin, label: s.tbilisi.label, value: fill(s.tbilisi.value, { price: formatPrice(d.tbilisi) }), note: null },

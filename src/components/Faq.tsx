@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { site } from "@/config/site";
+import { getDelivery } from "@/lib/server/settings";
 import type { Dictionary } from "@/i18n";
 import { fill, formatPrice } from "@/lib/format";
 import { HeartLine } from "./art";
@@ -8,7 +8,8 @@ import { SectionHeading } from "./SectionHeading";
 
 /** FAQ answers with delivery prices filled in from config. Also used for FAQPage structured data. */
 export function faqItems(dict: Dictionary) {
-  const values = { tbilisi: formatPrice(site.delivery.tbilisi), regions: formatPrice(site.delivery.regions) };
+  const fees = getDelivery();
+  const values = { tbilisi: formatPrice(fees.tbilisi), regions: formatPrice(fees.regions) };
   return dict.faq.items.map((item) => ({ q: item.q, a: fill(item.a, values) }));
 }
 
