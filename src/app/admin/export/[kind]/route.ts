@@ -90,7 +90,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
   }
 
   if (kind === "backup") {
-    const tmp = path.join(dataDir, `backup-${Date.now()}.db`);
+    const tmp = path.join(/* turbopackIgnore: true */ dataDir, `backup-${Date.now()}.db`);
     db().exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
     const data = await readFile(tmp);
     await rm(tmp, { force: true });

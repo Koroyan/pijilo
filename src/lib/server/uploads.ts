@@ -24,7 +24,7 @@ export const isImageFile = (f: unknown): f is File => f instanceof File && f.siz
  */
 export async function saveImage(file: File, folder: "products" | `requests/${string}`, opts: { optimize?: boolean } = {}): Promise<string> {
   if (!isImageFile(file)) throw new Error("invalid_image");
-  const dir = path.join(uploadsDir, folder);
+  const dir = path.join(/* turbopackIgnore: true */ uploadsDir, folder);
   await mkdir(dir, { recursive: true });
   const id = randomBytes(8).toString("hex");
   const input = Buffer.from(await file.arrayBuffer());
@@ -32,14 +32,14 @@ export async function saveImage(file: File, folder: "products" | `requests/${str
     try {
       const sharp = (await import("sharp")).default;
       const out = await sharp(input).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
-      await writeFile(path.join(dir, `${id}.webp`), out);
+      await writeFile(path.join(/* turbopackIgnore: true */ dir, `${id}.webp`), out);
       return `${folder}/${id}.webp`;
     } catch {
       // sharp unavailable or unsupported format — keep the original
     }
   }
   const name = `${id}.${TYPES[file.type]}`;
-  await writeFile(path.join(dir, name), input);
+  await writeFile(path.join(/* turbopackIgnore: true */ dir, name), input);
   return `${folder}/${name}`;
 }
 
@@ -49,7 +49,7 @@ const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", pn
 export async function readUpload(rel: string): Promise<{ data: Buffer; type: string } | null> {
   const clean = path.normalize(rel).replace(/^([/\\])+/, "");
   if (clean.includes("..")) return null;
-  const full = path.join(uploadsDir, clean);
+  const full = path.join(/* turbopackIgnore: true */ uploadsDir, clean);
   if (!full.startsWith(uploadsDir + path.sep)) return null;
   try {
     const s = await stat(full);
