@@ -2,9 +2,12 @@ import "server-only";
 import { market } from "@/config/market";
 import { lines } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
+import { getCatalog } from "@/lib/server/catalog";
+import { markOrderPaid, orderExists } from "@/lib/server/sales";
+import { getDelivery } from "@/lib/server/settings";
 import { formatPrice } from "@/lib/format";
 import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
-import { productById, type MarketProduct } from "./catalog";
+import type { MarketProduct } from "./catalog";
 
 export type DeliveryMethod = "tbilisi" | "regions";
 
@@ -21,12 +24,13 @@ export type PricedOrder = {
   total: number;
 };
 
-/** Prices always come from the catalog on the server — never from the browser. */
+/** Prices always come from the live catalog on the server — never from the browser. */
 export function priceOrder(input: CheckoutInput): PricedOrder | null {
+  const { byId } = getCatalog();
   const seen = new Set<string>();
   const out: PricedOrder["lines"] = [];
   for (const it of input.items.slice(0, 60)) {
-    const product = productById.get(String(it.id));
+    const product = byId.get(String(it.id));
     const qty = Math.floor(Number(it.qty));
     if (!product || seen.has(product.id) || !(qty >= 1)) continue;
     seen.add(product.id);
@@ -35,8 +39,18 @@ export function priceOrder(input: CheckoutInput): PricedOrder | null {
   }
   if (!out.length) return null;
   const subtotal = out.reduce((s, l) => s + l.total, 0);
-  const shipping = input.customer.delivery === "regions" ? site.delivery.regions : site.delivery.tbilisi;
+  const fees = getDelivery();
+  const shipping = input.customer.delivery === "regions" ? fees.regions : fees.tbilisi;
   return { lines: out, subtotal, shipping, total: subtotal + shipping };
+}
+
+/** Products whose tracked stock is lower than the ordered quantity → how many are left (0 = sold out). */
+export function stockShortage(order: PricedOrder): Record<string, number> | null {
+  const short: Record<string, number> = {};
+  for (const l of order.lines) {
+    if (l.product.stock !== null && l.qty > l.product.stock) short[l.product.id] = Math.max(0, l.product.stock);
+  }
+  return Object.keys(short).length ? short : null;
 }
 
 export const newOrderId = () =>
@@ -86,7 +100,10 @@ const g = globalThis as unknown as { __pjPaid?: Set<string> };
 const paid = (g.__pjPaid ??= new Set<string>());
 
 export async function notifyPaidOnce(info: { orderId: string; amount: number; maskedCard?: string; paymentId?: string; test: boolean }) {
-  if (paid.has(info.orderId) || !telegramConfigured()) return;
+  // The order in the database turns "paid" (and takes stock) exactly once.
+  const first = markOrderPaid(info.orderId, { amount: info.amount, maskedCard: info.maskedCard, paymentId: info.paymentId });
+  const known = orderExists(info.orderId);
+  if ((known ? !first : paid.has(info.orderId)) || !telegramConfigured()) return;
   paid.add(info.orderId);
   const text = [
     `✅ <b>გადახდილია</b>${info.test ? " · 🧪 სატესტო" : ""}`,

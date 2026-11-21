@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { getDictionary } from "@/i18n";
 import { isLocale } from "@/i18n/config";
+import { getPatch } from "@/lib/server/catalog";
+import { MarketCatalogProvider } from "@/components/market/CatalogContext";
 import { MarketCartProvider } from "@/components/market/MarketCart";
 import { MarketCartDrawer } from "@/components/market/MarketCartDrawer";
 
@@ -13,6 +15,7 @@ export default async function MarketLayout({ children, params }: { children: Rea
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
   return (
+    <MarketCatalogProvider patch={getPatch()}>
     <MarketCartProvider>
       <div className="vx min-h-dvh bg-ivory text-espresso">{children}</div>
       <MarketCartDrawer
@@ -35,5 +38,6 @@ export default async function MarketLayout({ children, params }: { children: Rea
         }}
       />
     </MarketCartProvider>
+    </MarketCatalogProvider>
   );
 }

@@ -130,7 +130,7 @@ function entry(p: MarketProduct): SearchEntry {
   const lineName = line ? all(line.name) : "";
   const brand = line && line.name.ka === line.name.en;
   const core = [
-    p.name, p.range, p.vol, p.ref, p.id,
+    p.name, p.range, p.vol, p.ref, p.id, p.custom && p.brand, p.custom && p.description,
     brand && lineName,
     family && all(family.name),
     LINE_WORDS[p.line],

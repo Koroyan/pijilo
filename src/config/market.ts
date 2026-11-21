@@ -5,7 +5,8 @@
  *  Product data comes from the official Vallejo price lists:
  *    npm run market:import   (reads ./vallejo/*.xlsx + *.pdf)
  *  Prices on the site = Vallejo price (EUR) × multiplier × EUR→GEL rate,
- *  rounded up to a whole lari. Change any of these numbers here.
+ *  rounded up to a whole lari. These are the starting values — the owner changes
+ *  them in the admin panel (/admin → Settings), which overrides this file.
  * ─────────────────────────────────────────────────────────────
  */
 export const market = {
@@ -35,9 +36,3 @@ export const market = {
     testMode: process.env.FLITT_TEST_MODE !== "false",
   },
 } as const;
-
-/** Site price in GEL for a product's Vallejo prices (EUR). */
-export function priceGel(unitEur: number, srpEur: number | null): number {
-  const base = market.priceBase === "srp" && srpEur ? srpEur : unitEur;
-  return Math.ceil(base * market.multiplier * market.eurToGel);
-}

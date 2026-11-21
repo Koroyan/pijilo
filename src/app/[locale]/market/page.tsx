@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BadgeCheck, Lock, Truck } from "lucide-react";
 import { market } from "@/config/market";
-import { site } from "@/config/site";
 import { getDictionary } from "@/i18n";
 import { isLocale, locales } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
 import { fill, formatPrice } from "@/lib/format";
-import { marketProducts } from "@/lib/market/catalog";
+import { getCatalog } from "@/lib/server/catalog";
+import { getDelivery } from "@/lib/server/settings";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
@@ -40,6 +40,8 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
   const dict = getDictionary(locale);
   const t = dict.market;
   const banner = lineMedia("market")?.banner;
+  const count = getCatalog().products.length;
+  const delivery = getDelivery();
 
   return (
     <>
@@ -79,13 +81,13 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
                   {t.title}
                 </h1>
                 <p className="vx-kicker mt-3 text-[11.5px] text-espresso/80 sm:text-[12.5px]">
-                  {t.tagline} <span className="nums text-rose-deep">· {fill(t.products, { count: marketProducts.length })}</span>
+                  {t.tagline} <span className="nums text-rose-deep">· {fill(t.products, { count })}</span>
                 </p>
               </div>
               <ul className="hidden gap-x-6 gap-y-1.5 text-[12.5px] text-espresso/80 sm:flex">
                 <li className="flex items-center gap-1.5">
                   <Truck className="size-4 text-rose-deep" strokeWidth={1.8} />
-                  {dict.shipping.tbilisi.label} {formatPrice(site.delivery.tbilisi)} · {dict.shipping.regions.label} {formatPrice(site.delivery.regions)}
+                  {dict.shipping.tbilisi.label} {formatPrice(delivery.tbilisi)} · {dict.shipping.regions.label} {formatPrice(delivery.regions)}
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Lock className="size-4 text-rose-deep" strokeWidth={1.8} />
@@ -123,6 +125,9 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
               add: t.add,
               added: t.added,
               ranges: t.ranges,
+              outOfStock: t.outOfStock,
+              onlyLeft: t.onlyLeft,
+              newBadge: t.newBadge,
             }}
           />
         </div>

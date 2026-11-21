@@ -9,6 +9,7 @@ import { headerLabels } from "@/i18n/labels";
 import { flittConfig, flittOrderStatus } from "@/lib/flitt";
 import { fill } from "@/lib/format";
 import { isOrderId, notifyPaidOnce } from "@/lib/market/orders";
+import { markOrderUnpaid } from "@/lib/server/sales";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -37,6 +38,7 @@ export default async function ResultPage({
       kind = "success";
       await notifyPaidOnce({ orderId: order, amount: s.amount, maskedCard: s.maskedCard, test: flittConfig().test });
     } else if (s?.status === "processing" || s?.status === "created" || !s) kind = "pending";
+    else if (s.status === "declined" || s.status === "expired") markOrderUnpaid(order);
   }
 
   const ui = {

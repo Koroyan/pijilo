@@ -1,0 +1,229 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowUpRight, Gift, Package, Plus, Receipt, ScanBarcode, ShoppingCart, TriangleAlert, TrendingUp, Wallet } from "lucide-react";
+import { CHANNEL_LABEL, fmtDay, gel, num, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, timeAgo } from "@/lib/admin/format";
+import { adminCatalog } from "@/lib/server/products";
+import { listRequests, requestCounts } from "@/lib/server/requests";
+import { dailySeries, orderCounts, recentOrders, startOfDayIso, summary, topProducts } from "@/lib/server/sales";
+import { getSettings } from "@/lib/server/settings";
+import { Badge, BarChart, Card, Empty, PageHeader, Stat } from "@/components/admin/ui";
+
+export const metadata: Metadata = { title: "მთავარი" };
+
+export default async function Dashboard() {
+  const today = summary(startOfDayIso(0));
+  const week = summary(startOfDayIso(6));
+  const month = summary(startOfDayIso(29));
+  const prevMonth = summary(startOfDayIso(59), startOfDayIso(29));
+  const series = dailySeries(30);
+  const top = topProducts(startOfDayIso(29), 5);
+  const recent = recentOrders(6);
+  const counts = orderCounts();
+  const reqCounts = requestCounts();
+  const newRequests = listRequests({ status: "new", limit: 3 });
+  const low = getSettings().lowStock;
+  const lowStock = adminCatalog()
+    .filter((p) => p.stock !== null && p.stock <= low && !p.hidden)
+    .sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0))
+    .slice(0, 6);
+
+  const growth = prevMonth.revenue > 0 ? Math.round(((month.revenue - prevMonth.revenue) / prevMonth.revenue) * 100) : null;
+  const toShip = counts.paid ?? 0;
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tbilisi", hour: "numeric" }).format(new Date()));
+  const greeting = hour < 12 ? "დილა მშვიდობისა" : hour < 18 ? "გამარჯობა" : "საღამო მშვიდობისა";
+
+  return (
+    <>
+      <PageHeader
+        title={`${greeting} 👋`}
+        subtitle="მოკლედ — როგორ მიდის გაყიდვები"
+        actions={
+          <>
+            <Link href="/admin/scan?mode=sell" className="a-btn-ghost">
+              <ShoppingCart className="size-4" />
+              გაყიდვა
+            </Link>
+            <Link href="/admin/products/new" className="a-btn-primary">
+              <Plus className="size-4" />
+              პროდუქტის დამატება
+            </Link>
+          </>
+        }
+      />
+
+      {/* to-do strip */}
+      {(toShip > 0 || (reqCounts.new ?? 0) > 0 || lowStock.length > 0) && (
+        <div className="mb-5 grid gap-2.5 sm:grid-cols-3">
+          {toShip > 0 && (
+            <Link href="/admin/orders?status=paid" className="a-card flex items-center gap-3 p-4 ring-brand/30 transition-colors hover:bg-brand-soft/50">
+              <span className="grid size-10 place-items-center rounded-xl bg-brand text-white">
+                <Receipt className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-bold text-ink">{toShip} შეკვეთა გასაგზავნი</span>
+                <span className="block text-[12.5px] text-muted">გადახდილია — მოამზადე და გააგზავნე</span>
+              </span>
+              <ArrowUpRight className="size-4 text-muted" />
+            </Link>
+          )}
+          {(reqCounts.new ?? 0) > 0 && (
+            <Link href="/admin/requests?status=new" className="a-card flex items-center gap-3 p-4 transition-colors hover:bg-canvas">
+              <span className="grid size-10 place-items-center rounded-xl bg-flame text-white">
+                <Gift className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-bold text-ink">{reqCounts.new} ახალი ფიგურის მოთხოვნა</span>
+                <span className="block text-[12.5px] text-muted">დაუკავშირდი მომხმარებელს</span>
+              </span>
+              <ArrowUpRight className="size-4 text-muted" />
+            </Link>
+          )}
+          {lowStock.length > 0 && (
+            <Link href="/admin/products?filter=low" className="a-card flex items-center gap-3 p-4 transition-colors hover:bg-canvas">
+              <span className="grid size-10 place-items-center rounded-xl bg-sun text-ink">
+                <TriangleAlert className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-bold text-ink">მარაგი იწურება</span>
+                <span className="block text-[12.5px] text-muted">{lowStock.length}+ პროდუქტი · შეუკვეთე დროულად</span>
+              </span>
+              <ArrowUpRight className="size-4 text-muted" />
+            </Link>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Stat tone="brand" icon={<Wallet className="size-4" />} label="დღეს" value={gel(today.revenue)} hint={`${today.orders} გაყიდვა`} />
+        <Stat icon={<TrendingUp className="size-4" />} label="ბოლო 7 დღე" value={gel(week.revenue)} hint={`${week.orders} გაყიდვა · ${num(week.units)} ცალი`} />
+        <Stat
+          label="ბოლო 30 დღე"
+          value={gel(month.revenue)}
+          hint={growth === null ? `${month.orders} გაყიდვა` : `${growth >= 0 ? "▲" : "▼"} ${Math.abs(growth)}% წინა 30 დღესთან`}
+        />
+        <Stat label="მოგება · 30 დღე" value={gel(month.profit)} hint={`საშუალო ჩეკი ${gel(month.aov)}`} />
+      </div>
+
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
+        <Card
+          title="შემოსავალი · 30 დღე"
+          action={
+            <span className="flex items-center gap-3 text-[12px] text-muted">
+              <span className="flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-brand" />
+                საიტი
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-sun" />
+                მაღაზია
+              </span>
+            </span>
+          }
+        >
+          <BarChart data={series.map((d) => ({ label: fmtDay(d.day), a: d.online, b: d.store, title: `${fmtDay(d.day)} — ${gel(d.online + d.store)} · ${d.orders} გაყიდვა` }))} />
+        </Card>
+
+        <Card title="ტოპ პროდუქტები · 30 დღე" action={<Link href="/admin/stats" className="text-[13px] font-semibold text-brand">ყველა →</Link>} pad={false}>
+          {top.length ? (
+            <ol className="divide-y divide-line">
+              {top.map((t, i) => (
+                <li key={t.product_id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <span className="nums grid size-7 shrink-0 place-items-center rounded-lg bg-canvas text-[12px] font-bold text-muted">{i + 1}</span>
+                  <Link href={`/admin/products/${encodeURIComponent(t.product_id)}`} className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-semibold text-ink">{t.name}</span>
+                    <span className="nums block text-[12px] text-muted">
+                      {t.ref} · {num(t.units)} ცალი
+                    </span>
+                  </Link>
+                  <span className="nums text-[13.5px] font-bold">{gel(t.revenue)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Empty icon={<TrendingUp className="size-5" />} title="ჯერ გაყიდვა არ არის" text="პირველი გაყიდვის შემდეგ აქ გამოჩნდება ყველაზე პოპულარული პროდუქტები." />
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
+        <Card title="ბოლო შეკვეთები" action={<Link href="/admin/orders" className="text-[13px] font-semibold text-brand">ყველა →</Link>} pad={false}>
+          {recent.length ? (
+            <ul className="divide-y divide-line">
+              {recent.map((o) => (
+                <li key={o.id}>
+                  <Link href={`/admin/orders/${encodeURIComponent(o.id)}`} className="flex items-center gap-3 px-4 py-3 hover:bg-canvas/60 sm:px-5">
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[13.5px] font-semibold text-ink">{o.customer_name || CHANNEL_LABEL[o.channel]}</span>
+                        <Badge tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge>
+                        {o.test ? <Badge tone="amber">ტესტი</Badge> : null}
+                      </span>
+                      <span className="nums mt-0.5 block text-[12px] text-muted">
+                        {o.id} · {CHANNEL_LABEL[o.channel]} · {timeAgo(o.created_at)}
+                      </span>
+                    </span>
+                    <span className="nums text-[14px] font-bold">{gel(o.total)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty icon={<Receipt className="size-5" />} title="შეკვეთები ჯერ არ არის" text="საიტიდან შეკვეთა და მაღაზიაში გაყიდვა აქ გამოჩნდება." />
+          )}
+        </Card>
+
+        <div className="space-y-3">
+          <Card title="მარაგი იწურება" action={<Link href="/admin/products?filter=low" className="text-[13px] font-semibold text-brand">ყველა →</Link>} pad={false}>
+            {lowStock.length ? (
+              <ul className="divide-y divide-line">
+                {lowStock.map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/admin/products/${encodeURIComponent(p.id)}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-canvas/60 sm:px-5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-semibold">{p.name}</span>
+                        <span className="nums block text-[12px] text-muted">
+                          {p.ref}
+                          {p.vol ? ` · ${p.vol}` : ""}
+                        </span>
+                      </span>
+                      <Badge tone={(p.stock ?? 0) <= 0 ? "red" : "amber"}>{(p.stock ?? 0) <= 0 ? "ამოიწურა" : `${p.stock} ც.`}</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty icon={<Package className="size-5" />} title="ყველაფერი რიგზეა" text="მარაგის აღრიცხვა ჩაირთვება, როცა პროდუქტს რაოდენობას მიუთითებ (სკანერით ან ხელით)." />
+            )}
+          </Card>
+
+          {newRequests.length > 0 && (
+            <Card title="ახალი ფიგურის მოთხოვნები" pad={false}>
+              <ul className="divide-y divide-line">
+                {newRequests.map((r) => (
+                  <li key={r.id}>
+                    <Link href={`/admin/requests/${encodeURIComponent(r.id)}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-canvas/60 sm:px-5">
+                      <Gift className="size-4 text-flame" />
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{r.name}</span>
+                      <span className="text-[12px] text-muted">{timeAgo(r.created_at)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Link href="/admin/scan" className="a-card flex items-center gap-3 p-4 transition-colors hover:bg-canvas">
+            <span className="grid size-10 place-items-center rounded-xl bg-ink text-white">
+              <ScanBarcode className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold">სკანერი</span>
+              <span className="block text-[12.5px] text-muted">მარაგის მიღება, გაყიდვა, ახალი პროდუქტი</span>
+            </span>
+            <ArrowUpRight className="size-4 text-muted" />
+          </Link>
+        </div>
+      </div>
+    </>
+  );
+}

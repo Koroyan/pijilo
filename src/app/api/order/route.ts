@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseCart, priceCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
+import { saveRequest } from "@/lib/server/requests";
 import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
 
 export const runtime = "nodejs";
@@ -18,12 +19,8 @@ function intlDigits(phone: string) {
   return digits;
 }
 
-/** Receives an order (cart + photos + contact details) and forwards it to the owner's Telegram. */
+/** Receives an order (cart + photos + contact details): saves it for the admin panel and forwards it to the owner's Telegram. */
 export async function POST(request: Request) {
-  if (!telegramConfigured()) {
-    return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
-  }
-
   let form: FormData;
   try {
     form = await request.formData();
@@ -94,11 +91,32 @@ export async function POST(request: Request) {
     quickLink ? `\n${quickLink}` : null,
   ].filter((l): l is string => l !== null);
 
+  // 1) Admin panel (/admin/requests) — the photos are kept there too.
+  const saved = await saveRequest({
+    name,
+    phone,
+    channel,
+    facebook,
+    address,
+    notes,
+    items: cart.lines.map(({ item, product, variant, lineTotal }) => ({ title: product.title.ka, variant: variant.label.ka, qty: item.qty, lineTotal })),
+    total: cart.total,
+    hasQuote: cart.hasQuote,
+    locale,
+    photos,
+  });
+
+  // 2) Telegram notification with the photos.
+  if (!telegramConfigured()) {
+    return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+  }
   try {
-    await sendOrderToTelegram(lines.join("\n"), photos);
+    const text = [saved ? `№ <code>${saved}</code>` : null, ...lines].filter(Boolean).join("\n");
+    await sendOrderToTelegram(text, photos);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error("[order] delivery failed:", (error as Error).message);
-    return NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 502 });
+    console.error("[order] telegram delivery failed:", (error as Error).message);
+    // Saved in the admin panel — the customer's order is not lost.
+    return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 502 });
   }
 }

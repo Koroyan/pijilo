@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/* PIJILO admin panel — calm neutral UI with the logo's blue as the action color. */
+@theme {
+  --font-sans: var(--font-manrope), var(--font-noto-sans-georgian), ui-sans-serif, system-ui, sans-serif;
+  --color-brand: #3b6fe0;
+  --color-brand-ink: #2a56c4;
+  --color-brand-soft: #eaf0fd;
+  --color-sun: #f6b62b;
+  --color-flame: #f07f2c;
+  --color-ink: #17171a;
+  --color-muted: #6b6b73;
+  --color-line: #e8e8ea;
+  --color-canvas: #f5f5f3;
+  --color-good: #1f8f4e;
+  --color-bad: #d23b3b;
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px; /* no zoom on iPhone */
+  }
+  @media (min-width: 640px) {
+    input,
+    select,
+    textarea {
+      font-size: 14px;
+    }
+  }
+}
+
+@layer components {
+  .nums {
+    font-variant-numeric: tabular-nums;
+  }
+  .a-card {
+    @apply rounded-2xl bg-white ring-1 ring-black/[0.06];
+  }
+  .a-btn,
+  .a-btn-primary,
+  .a-btn-dark,
+  .a-btn-ghost,
+  .a-btn-danger {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 text-[14px] font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .a-btn-primary {
+    @apply bg-brand text-white hover:bg-brand-ink;
+  }
+  .a-btn-dark {
+    @apply bg-ink text-white hover:bg-black;
+  }
+  .a-btn-ghost {
+    @apply bg-white text-ink ring-1 ring-line hover:bg-canvas;
+  }
+  .a-btn-danger {
+    @apply bg-white text-bad ring-1 ring-bad/25 hover:bg-bad/5;
+  }
+  .a-input {
+    @apply block min-h-11 w-full rounded-xl border border-line bg-white px-3.5 text-ink placeholder:text-muted/60 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none;
+  }
+  .a-label {
+    @apply mb-1.5 block text-[13px] font-semibold text-ink;
+  }
+  .a-hint {
+    @apply mt-1 text-[12px] text-muted;
+  }
+  .a-chip {
+    @apply inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-line transition-colors;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+  .a-card {
+    box-shadow: none;
+    border: 1px solid #ddd;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

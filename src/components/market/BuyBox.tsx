@@ -11,13 +11,16 @@ import { Stepper } from "./MarketCartDrawer";
 export function BuyBox({
   productId,
   price,
+  max,
   locale,
   t,
 }: {
   productId: string;
   price: string;
+  /** Most units one order can take (0 = sold out). */
+  max: number;
   locale: Locale;
-  t: { addToCart: string; buyNow: string; added: string; qty: string; decrease: string; increase: string };
+  t: { addToCart: string; buyNow: string; added: string; qty: string; decrease: string; increase: string; outOfStock: string };
 }) {
   const { add } = useMarketCart();
   const router = useRouter();
@@ -34,6 +37,20 @@ export function BuyBox({
     add(productId, qty);
     router.push(`/${locale}/market/checkout`);
   };
+
+  if (max < 1) {
+    return (
+      <>
+        <p className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-cocoa/10 text-[15px] font-semibold text-cocoa">{t.outOfStock}</p>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-cocoa/10 bg-ivory/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl md:hidden">
+          <div className="mx-auto flex max-w-md items-center gap-3">
+            <p className="nums shrink-0 text-[18px] font-bold text-espresso">{price}</p>
+            <p className="flex min-h-12 flex-1 items-center justify-center rounded-full bg-cocoa/10 text-[14.5px] font-semibold text-cocoa">{t.outOfStock}</p>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   const addButton = (extra = "") => (
     <button
@@ -52,7 +69,7 @@ export function BuyBox({
     <>
       <div className="flex flex-wrap items-center gap-3">
         <div aria-label={t.qty} className="shrink-0">
-          <Stepper qty={qty} onChange={(n) => setQty(Math.max(1, n))} t={t} />
+          <Stepper qty={qty} onChange={(n) => setQty(Math.min(max, Math.max(1, n)))} t={t} max={max} />
         </div>
         {addButton("flex-1 min-w-0")}
       </div>

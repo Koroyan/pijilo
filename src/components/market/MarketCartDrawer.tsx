@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { market } from "@/config/market";
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
-import { productById } from "@/lib/market/catalog";
+import { maxOrderQty } from "@/lib/market/catalog";
+import { useCatalog } from "./CatalogContext";
 import { useMarketCart } from "./MarketCart";
 import { ProductVisual } from "./ProductVisual";
 
@@ -99,7 +100,7 @@ export function MarketCartDrawer({ locale, t }: { locale: Locale; t: MarketCartL
                         <p className="nums shrink-0 text-[14px] font-bold">{formatPrice(total)}</p>
                       </div>
                       <div className="mt-2 flex items-center justify-between">
-                        <Stepper qty={qty} onChange={(n) => setQty(p.id, n)} t={t} />
+                        <Stepper qty={qty} onChange={(n) => setQty(p.id, n)} t={t} max={maxOrderQty(p)} />
                         <button type="button" onClick={() => remove(p.id)} aria-label={`${t.remove}: ${p.name}`} className="grid size-9 place-items-center rounded-full text-cocoa/60 hover:bg-blush/60 hover:text-rose-deep">
                           <Trash2 className="size-4" strokeWidth={1.8} />
                         </button>
@@ -136,7 +137,7 @@ export function MarketCartDrawer({ locale, t }: { locale: Locale; t: MarketCartL
   );
 }
 
-export function Stepper({ qty, onChange, t }: { qty: number; onChange: (n: number) => void; t: { decrease: string; increase: string } }) {
+export function Stepper({ qty, onChange, t, max = market.maxQty }: { qty: number; onChange: (n: number) => void; t: { decrease: string; increase: string }; max?: number }) {
   return (
     <div className="inline-flex items-center rounded-full border border-cocoa/15 bg-paper">
       <button type="button" onClick={() => onChange(qty - 1)} aria-label={t.decrease} className="grid size-9 place-items-center rounded-full text-cocoa hover:bg-blush/60">
@@ -146,7 +147,7 @@ export function Stepper({ qty, onChange, t }: { qty: number; onChange: (n: numbe
       <button
         type="button"
         onClick={() => onChange(qty + 1)}
-        disabled={qty >= market.maxQty}
+        disabled={qty >= max}
         aria-label={t.increase}
         className="grid size-9 place-items-center rounded-full text-cocoa hover:bg-blush/60 disabled:opacity-40"
       >
@@ -164,7 +165,8 @@ function AddedToast({ lastAdded, onOpen, t }: { lastAdded: { id: string; at: num
     const timer = window.setTimeout(() => setShown(null), 2600);
     return () => window.clearTimeout(timer);
   }, [lastAdded]);
-  const product = shown ? productById.get(shown.id) : null;
+  const { byId } = useCatalog();
+  const product = shown ? byId.get(shown.id) : null;
 
   return (
     <AnimatePresence>

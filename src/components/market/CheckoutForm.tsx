@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
+import { maxOrderQty } from "@/lib/market/catalog";
 import { useMarketCart } from "./MarketCart";
 import { Stepper } from "./MarketCartDrawer";
 import { ProductVisual } from "./ProductVisual";
@@ -29,6 +30,7 @@ export type CheckoutLabels = {
   paying: string;
   required: string;
   error: string;
+  stockError: string;
   test: string;
   secure: string;
   emptyCart: string;
@@ -57,7 +59,7 @@ export function CheckoutForm({
   const [values, setValues] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "" });
   const [delivery, setDelivery] = useState<Delivery>("tbilisi");
   const [errors, setErrors] = useState<Partial<Record<Field, boolean>>>({});
-  const [state, setState] = useState<"idle" | "sending" | "error">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "error" | "stock">("idle");
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   const shipping = fees[delivery];
@@ -95,9 +97,14 @@ export function CheckoutForm({
           customer: { ...values, delivery },
         }),
       });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; fields?: Field[] } | null;
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; fields?: Field[]; error?: string; available?: Record<string, number> } | null;
       if (data?.ok && data.url) {
         window.location.assign(data.url);
+        return;
+      }
+      if (data?.error === "stock" && data.available) {
+        for (const [id, n] of Object.entries(data.available)) setQty(id, n);
+        setState("stock");
         return;
       }
       if (data?.fields?.length) setErrors(Object.fromEntries(data.fields.map((f) => [f, true])));
@@ -141,7 +148,7 @@ export function CheckoutForm({
                 <p className="nums shrink-0 text-[14px] font-semibold text-espresso">{formatPrice(lineTotal)}</p>
               </div>
               <div className="mt-1.5 flex items-center justify-between">
-                <Stepper qty={qty} onChange={(n) => setQty(p.id, n)} t={t} />
+                <Stepper qty={qty} onChange={(n) => setQty(p.id, n)} t={t} max={maxOrderQty(p)} />
                 <button
                   type="button"
                   onClick={() => remove(p.id)}
@@ -345,9 +352,9 @@ function PayButton({ state, total, t, disabled }: { state: string; total: number
 function PayFoot({ t, testMode, state }: { t: CheckoutLabels; testMode: boolean; state: string }) {
   return (
     <div className="mt-3 space-y-2 text-center">
-      {state === "error" && (
+      {(state === "error" || state === "stock") && (
         <p role="alert" className="text-[13px] font-medium text-rose-deep">
-          {t.error}
+          {state === "stock" ? t.stockError : t.error}
         </p>
       )}
       <p className="flex items-center justify-center gap-1.5 text-[12.5px] text-cocoa/70">

@@ -46,7 +46,7 @@ function shade(hex: string, amount: number) {
 
 /** How a product is shown — exported so pages can label it honestly. */
 export function visualKind(product: MarketProduct): "photo" | "swatch" | "catalog" | "palette" | "drawn" | "example" | "icon" {
-  if (product.photo && product.realPhoto) return "photo";
+  if (product.image || (product.photo && product.realPhoto)) return "photo";
   if (product.color && lineMedia(product.line)?.bottleMono) return "swatch";
   if (product.photo) return "catalog";
   if (product.palette && product.palette.length >= 3) return "palette";
@@ -95,7 +95,7 @@ export function ProductVisual({ product, size = "card" }: { product: MarketProdu
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={`/market/img/${product.photo}`}
+        src={product.image ?? `/market/img/${product.photo}`}
         alt={product.name}
         loading={eager ? "eager" : "lazy"}
         decoding="async"

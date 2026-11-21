@@ -8,9 +8,10 @@ import { market } from "@/config/market";
 import { categories, colorFamilies, departments, lines, type DepartmentId } from "@/config/market-taxonomy";
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
-import { marketProducts, type MarketProduct } from "@/lib/market/catalog";
+import { isAvailable, salePercent, type MarketProduct } from "@/lib/market/catalog";
 import { buildSearchIndex, parseQuery, score, searchFilter } from "@/lib/market/search";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
+import { useCatalog } from "./CatalogContext";
 import { useMarketCart } from "./MarketCart";
 import { colorFill, inkOn, isTinted, ProductVisual, visualKind } from "./ProductVisual";
 
@@ -38,6 +39,9 @@ export type MarketLabels = {
   add: string;
   added: string;
   ranges: string;
+  outOfStock: string;
+  onlyLeft: string;
+  newBadge: string;
 };
 
 type SortKey = "featured" | "priceAsc" | "priceDesc" | "name" | "code";
@@ -100,6 +104,7 @@ function writeUrl(f: Filters) {
 }
 
 export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) {
+  const { products } = useCatalog();
   const [f, setF] = useState<Filters>(EMPTY);
   const [limit, setLimit] = useState<number>(market.pageSize);
   const [sheet, setSheet] = useState(false);
@@ -123,7 +128,7 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
   }, []);
 
   // Search index in all three languages (see lib/market/search.ts).
-  const index = useMemo(() => buildSearchIndex(marketProducts), []);
+  const index = useMemo(() => buildSearchIndex(products), [products]);
   const terms = useMemo(() => parseQuery(dq), [dq]);
   const found = useMemo(() => searchFilter(index, terms), [index, terms]);
 
@@ -145,7 +150,7 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
   );
 
   const results = useMemo(() => {
-    const list = marketProducts.filter((p) => pass(p));
+    const list = products.filter((p) => pass(p));
     const q = dq.trim();
     const byScore = (p: MarketProduct) => score(index.get(p.id)!, terms, q);
     switch (f.sort) {
@@ -160,13 +165,13 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
       default:
         return q ? list.sort((a, b) => byScore(b) - byScore(a)) : list;
     }
-  }, [pass, f.sort, dq, index, terms]);
+  }, [products, pass, f.sort, dq, index, terms]);
 
   // Facet counts (each facet ignores its own selection).
   const facet = useMemo(() => {
     const count = (skip: "cat" | "lines" | "colors" | "finish", key: (p: MarketProduct) => string | null) => {
       const map = new Map<string, number>();
-      for (const p of marketProducts) {
+      for (const p of products) {
         if (!pass(p, skip)) continue;
         const k = key(p);
         if (k) map.set(k, (map.get(k) ?? 0) + 1);
@@ -179,13 +184,13 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
       colors: count("colors", (p) => p.family),
       finish: count("finish", (p) => (p.range && !GENERIC_RANGES.has(p.range) ? p.range : null)),
     };
-  }, [pass]);
+  }, [products, pass]);
 
   const deptCounts = useMemo(() => {
-    const c = { all: marketProducts.length, models: 0, "fine-arts": 0 } as Record<Dept, number>;
-    for (const p of marketProducts) c[p.dept] += 1;
+    const c = { all: products.length, models: 0, "fine-arts": 0 } as Record<Dept, number>;
+    for (const p of products) c[p.dept] += 1;
     return c;
-  }, []);
+  }, [products]);
 
   const activeCount =
     (f.cat ? 1 : 0) + f.lines.length + f.colors.length + f.finish.length + (f.min ? 1 : 0) + (f.max ? 1 : 0);
@@ -386,6 +391,8 @@ export function ProductCard({ product, locale, t }: { product: MarketProduct; lo
   const href = `/${locale}/market/${product.slug}`;
   const kind = visualKind(product);
   const tinted = isTinted(product);
+  const sale = salePercent(product);
+  const available = isAvailable(product);
 
   return (
     <article className="group relative flex h-full flex-col">
@@ -421,9 +428,19 @@ export function ProductCard({ product, locale, t }: { product: MarketProduct; lo
         {product.color && kind !== "swatch" && (
           <span className="absolute left-2.5 top-2.5 size-3.5 rounded-full ring-2 ring-white/80" style={{ background: product.color }} />
         )}
+        {(sale > 0 || product.custom || !available) && (
+          <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1">
+            {!available ? (
+              <span className="rounded-full bg-black/70 px-2 py-0.5 text-[10.5px] font-bold text-white backdrop-blur">{t.outOfStock}</span>
+            ) : sale > 0 ? (
+              <span className="nums rounded-full bg-rose-deep px-2 py-0.5 text-[11px] font-bold text-white">−{sale}%</span>
+            ) : null}
+            {product.custom && available && <span className="rounded-full bg-pj-blue px-2 py-0.5 text-[10.5px] font-bold text-white">{t.newBadge}</span>}
+          </span>
+        )}
       </Link>
       <div className="flex flex-1 flex-col px-0.5 pt-2.5">
-        <p className="vx-kicker truncate text-[10px] tracking-[0.12em] text-cocoa/60">{lines[product.line]?.name[locale]}</p>
+        <p className="vx-kicker truncate text-[10px] tracking-[0.12em] text-cocoa/60">{lines[product.line]?.name[locale] ?? product.brand}</p>
         <Link href={href} className="mt-0.5 line-clamp-2 text-[14px] font-semibold leading-snug text-espresso hover:underline">
           {product.name}
         </Link>
@@ -431,17 +448,24 @@ export function ProductCard({ product, locale, t }: { product: MarketProduct; lo
           {product.ref}
           {product.vol ? ` · ${product.vol}` : ""}
         </p>
+        {product.stock !== null && product.stock > 0 && product.stock <= 3 && (
+          <p className="nums mt-1 text-[11.5px] font-semibold text-rose-deep">{fill(t.onlyLeft, { count: product.stock })}</p>
+        )}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
-          <p className="nums text-[16px] font-bold text-espresso">{formatPrice(product.price)}</p>
+          <p className="nums flex flex-wrap items-baseline gap-x-1.5 text-[16px] font-bold text-espresso">
+            {formatPrice(product.price)}
+            {sale > 0 && <s className="text-[12px] font-medium text-cocoa/55">{formatPrice(product.compareAt!)}</s>}
+          </p>
           <button
             type="button"
+            disabled={!available}
             onClick={() => {
               add(product.id);
               setFlash(true);
               window.setTimeout(() => setFlash(false), 1200);
             }}
             aria-label={`${t.add}: ${product.name}`}
-            className={`relative grid size-10 shrink-0 place-items-center rounded-full transition-all duration-300 active:scale-90 ${
+            className={`relative grid size-10 shrink-0 place-items-center rounded-full transition-all duration-300 active:scale-90 disabled:cursor-not-allowed disabled:opacity-35 ${
               flash ? "bg-rose-deep text-ivory" : "bg-espresso text-ivory hover:bg-cocoa"
             }`}
           >
@@ -461,16 +485,17 @@ export function ProductCard({ product, locale, t }: { product: MarketProduct; lo
 /* ───────────────────────── shop by range ───────────────────────── */
 
 function RangeStrip({ locale, dept, title, onPick }: { locale: Locale; dept: Dept; title: string; onPick: (line: string) => void }) {
+  const { products } = useCatalog();
   const posters = useMemo(() => {
     const seen = new Set<string>();
     return POSTER_LINES.flatMap((id) => {
       const cover = lineMedia(id)?.cover;
-      const items = marketProducts.filter((p) => p.line === id);
+      const items = products.filter((p) => p.line === id);
       if (!cover || !items.length || seen.has(cover) || (dept !== "all" && items[0].dept !== dept)) return [];
       seen.add(cover);
       return [{ id, cover, count: items.length }];
     });
-  }, [dept]);
+  }, [products, dept]);
   if (!posters.length) return null;
   return (
     <section aria-label={title} className="mt-3">

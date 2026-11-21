@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { flittConfig, verifyFlittSignature } from "@/lib/flitt";
 import { notifyPaidOnce } from "@/lib/market/orders";
+import { markOrderUnpaid } from "@/lib/server/sales";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
       paymentId: data.payment_id,
       test: flitt.test,
     });
+  } else if (data.order_status === "declined" || data.order_status === "expired") {
+    markOrderUnpaid(data.order_id);
   }
 
   return NextResponse.json({ ok: true });

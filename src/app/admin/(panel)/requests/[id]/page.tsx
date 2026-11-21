@@ -1,0 +1,123 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Download, MessageCircle, Phone, Send } from "lucide-react";
+import { fmtDateTime, gel, intlPhone, REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE } from "@/lib/admin/format";
+import { getRequest, parseItems, parsePhotos, REQUEST_STATUSES } from "@/lib/server/requests";
+import { requestStatusAction } from "@/app/admin/actions";
+import { NoteForm } from "@/components/admin/NoteForm";
+import { Badge, Card, PageHeader } from "@/components/admin/ui";
+
+export const metadata: Metadata = { title: "ფიგურის მოთხოვნა" };
+
+export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const r = getRequest(decodeURIComponent(id));
+  if (!r) notFound();
+  const items = parseItems(r);
+  const photos = parsePhotos(r);
+  const digits = intlPhone(r.phone);
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/admin/requests", label: "მოთხოვნები" }}
+        title={r.name ?? "მოთხოვნა"}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge tone={REQUEST_STATUS_TONE[r.status]}>{REQUEST_STATUS_LABEL[r.status]}</Badge>
+            <span className="nums">
+              № {r.id} · {fmtDateTime(r.created_at)}
+            </span>
+          </span>
+        }
+      />
+
+      <div className="grid gap-3 lg:grid-cols-[1.5fr_1fr]">
+        <div className="space-y-3">
+          <Card title={`ფოტოები · ${photos.length}`}>
+            {photos.length ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {photos.map((p) => (
+                  <a key={p} href={`/admin/media/${p}`} target="_blank" rel="noreferrer" className="group relative block overflow-hidden rounded-xl bg-canvas">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/admin/media/${p}`} alt="" className="aspect-square w-full object-cover transition-transform group-hover:scale-105" />
+                    <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-white/90 text-ink opacity-0 transition-opacity group-hover:opacity-100">
+                      <Download className="size-4" />
+                    </span>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[14px] text-muted">ფოტოები Telegram-შია.</p>
+            )}
+          </Card>
+
+          <Card title="შეკვეთა">
+            <ul className="space-y-2 text-[14px]">
+              {items.map((it, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span>
+                    <span className="font-semibold">{it.title}</span> — {it.variant}
+                    {it.qty > 1 ? ` × ${it.qty}` : ""}
+                  </span>
+                  <span className="nums font-semibold">{it.lineTotal === null ? "შეთანხმებით" : gel(it.lineTotal)}</span>
+                </li>
+              ))}
+            </ul>
+            {r.notes && <p className="mt-4 whitespace-pre-line rounded-xl bg-canvas px-3.5 py-3 text-[14px]">📝 {r.notes}</p>}
+          </Card>
+        </div>
+
+        <div className="space-y-3">
+          <Card title="კონტაქტი">
+            <div className="space-y-3 text-[14px]">
+              <p className="text-[15px] font-bold">{r.name}</p>
+              <div className="flex flex-wrap gap-2">
+                {r.phone && (
+                  <a href={`tel:${r.phone}`} className="a-btn-ghost min-h-9 px-3 text-[13px]">
+                    <Phone className="size-4" />
+                    {r.phone}
+                  </a>
+                )}
+                {digits && (
+                  <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="a-btn-ghost min-h-9 px-3 text-[13px]">
+                    <MessageCircle className="size-4" />
+                    WhatsApp
+                  </a>
+                )}
+                {digits && (
+                  <a href={`https://t.me/+${digits}`} target="_blank" rel="noreferrer" className="a-btn-ghost min-h-9 px-3 text-[13px]">
+                    <Send className="size-4" />
+                    Telegram
+                  </a>
+                )}
+              </div>
+              {r.channel && <p className="text-muted">სასურველი არხი: {r.channel}</p>}
+              {r.facebook && <p className="text-muted">Facebook: {r.facebook}</p>}
+              {r.address && <p>📍 {r.address}</p>}
+              <p className="text-muted">ენა: {r.locale}</p>
+            </div>
+          </Card>
+
+          <Card title="სტატუსი">
+            <div className="flex flex-wrap gap-2">
+              {REQUEST_STATUSES.filter((s) => s !== r.status).map((s) => (
+                <form key={s} action={requestStatusAction}>
+                  <input type="hidden" name="id" value={r.id} />
+                  <input type="hidden" name="status" value={s} />
+                  <button type="submit" className={s === "cancelled" ? "a-btn-danger" : "a-btn-ghost"}>
+                    {REQUEST_STATUS_LABEL[s]}
+                  </button>
+                </form>
+              ))}
+            </div>
+          </Card>
+
+          <Card title="შენიშვნა">
+            <NoteForm kind="request" id={r.id} note={r.admin_note ?? ""} />
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

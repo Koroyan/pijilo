@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { isLocale } from "@/i18n/config";
 import { createFlittCheckout, flittConfig } from "@/lib/flitt";
-import { newOrderId, orderMessage, priceOrder, requestOrigin, type CheckoutInput } from "@/lib/market/orders";
+import { newOrderId, orderMessage, priceOrder, requestOrigin, stockShortage, type CheckoutInput } from "@/lib/market/orders";
+import { recordOnlineOrder } from "@/lib/server/sales";
 import { sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
 
 export const runtime = "nodejs";
@@ -46,6 +47,9 @@ export async function POST(request: Request) {
   if (!order) errors.push("items");
   if (errors.length || !order) return NextResponse.json({ ok: false, error: "invalid", fields: errors }, { status: 400 });
 
+  const short = stockShortage(order);
+  if (short) return NextResponse.json({ ok: false, error: "stock", available: short }, { status: 409 });
+
   const orderId = newOrderId();
   const origin = requestOrigin(request);
 
@@ -59,6 +63,15 @@ export async function POST(request: Request) {
       lang: locale,
       email: input.customer.email,
       merchantData: JSON.stringify({ locale }),
+    });
+
+    recordOnlineOrder({
+      id: orderId,
+      lines: order.lines,
+      shipping: order.shipping,
+      customer: input.customer,
+      locale,
+      test: flitt.test,
     });
 
     if (telegramConfigured()) {

@@ -5,6 +5,7 @@ import { site } from "@/config/site";
 import { getDictionary } from "@/i18n";
 import { isLocale, locales } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
+import { getDelivery } from "@/lib/server/settings";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -49,10 +50,11 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
           <h1 className="mb-7 mt-4 text-[28px] font-semibold tracking-tight text-espresso sm:mb-9 sm:text-[34px]">{t.title}</h1>
           <CheckoutForm
             locale={locale}
-            fees={{ tbilisi: site.delivery.tbilisi, regions: site.delivery.regions }}
+            fees={getDelivery()}
             testMode={market.payment.testMode}
             t={{
               ...t,
+              stockError: dict.market.stockError,
               items: dict.cart.items,
               remove: dict.cart.remove,
               decrease: dict.cart.decrease,

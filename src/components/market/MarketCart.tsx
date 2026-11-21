@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { market } from "@/config/market";
-import { productById, type MarketProduct } from "@/lib/market/catalog";
+import { maxOrderQty, type MarketProduct } from "@/lib/market/catalog";
+import { useCatalog } from "./CatalogContext";
 
 const STORAGE_KEY = "pijilo-market-cart";
 
@@ -28,6 +28,7 @@ type MarketCartState = {
 const Ctx = createContext<MarketCartState | null>(null);
 
 export function MarketCartProvider({ children }: { children: ReactNode }) {
+  const { byId } = useCatalog();
   const [items, setItems] = useState<Record<string, number>>({});
   const [ready, setReady] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -38,13 +39,15 @@ export function MarketCartProvider({ children }: { children: ReactNode }) {
       const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Record<string, number>;
       const clean: Record<string, number> = {};
       for (const [id, qty] of Object.entries(saved)) {
-        if (productById.has(id) && Number(qty) > 0) clean[id] = Math.min(market.maxQty, Math.floor(Number(qty)));
+        const p = byId.get(id);
+        if (p && Number(qty) > 0 && maxOrderQty(p) > 0) clean[id] = Math.min(maxOrderQty(p), Math.floor(Number(qty)));
       }
       setItems(clean);
     } catch {
       /* ignore */
     }
     setReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the saved cart once
   }, []);
 
   useEffect(() => {
@@ -56,20 +59,29 @@ export function MarketCartProvider({ children }: { children: ReactNode }) {
     }
   }, [items, ready]);
 
-  const setQty = useCallback((id: string, qty: number) => {
-    setItems((prev) => {
-      const next = { ...prev };
-      if (qty < 1) delete next[id];
-      else next[id] = Math.min(market.maxQty, Math.floor(qty));
-      return next;
-    });
-  }, []);
+  const setQty = useCallback(
+    (id: string, qty: number) => {
+      const p = byId.get(id);
+      setItems((prev) => {
+        const next = { ...prev };
+        const max = p ? maxOrderQty(p) : 0;
+        if (qty < 1 || max < 1) delete next[id];
+        else next[id] = Math.min(max, Math.floor(qty));
+        return next;
+      });
+    },
+    [byId],
+  );
 
-  const add = useCallback((id: string, qty = 1) => {
-    if (!productById.has(id)) return;
-    setItems((prev) => ({ ...prev, [id]: Math.min(market.maxQty, (prev[id] ?? 0) + qty) }));
-    setLastAdded({ id, at: Date.now() });
-  }, []);
+  const add = useCallback(
+    (id: string, qty = 1) => {
+      const p = byId.get(id);
+      if (!p || maxOrderQty(p) < 1) return;
+      setItems((prev) => ({ ...prev, [id]: Math.min(maxOrderQty(p), (prev[id] ?? 0) + qty) }));
+      setLastAdded({ id, at: Date.now() });
+    },
+    [byId],
+  );
 
   const remove = useCallback((id: string) => setQty(id, 0), [setQty]);
   const clear = useCallback(() => setItems({}), []);
@@ -79,8 +91,10 @@ export function MarketCartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<MarketCartState>(() => {
     const lines = Object.entries(items)
       .map(([id, qty]) => {
-        const product = productById.get(id);
-        return product ? { product, qty, total: product.price * qty } : null;
+        const product = byId.get(id);
+        if (!product || maxOrderQty(product) < 1) return null;
+        const q = Math.min(qty, maxOrderQty(product));
+        return { product, qty: q, total: product.price * q };
       })
       .filter((l): l is MarketLine => l !== null);
     return {
@@ -98,7 +112,7 @@ export function MarketCartProvider({ children }: { children: ReactNode }) {
       close,
       lastAdded,
     };
-  }, [items, ready, add, setQty, remove, clear, isOpen, open, close, lastAdded]);
+  }, [items, byId, ready, add, setQty, remove, clear, isOpen, open, close, lastAdded]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

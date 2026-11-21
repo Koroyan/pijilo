@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Lock, Truck } from "lucide-react";
-import { departments, lineCategory, lines } from "@/config/market-taxonomy";
+import { categories, departments, lineCategory, lines } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
 import { getDictionary } from "@/i18n";
 import { isLocale, locales, type Locale } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
-import { formatPrice } from "@/lib/format";
-import { marketProducts, productBySlug, type MarketProduct } from "@/lib/market/catalog";
+import { fill, formatPrice } from "@/lib/format";
+import { isAvailable, maxOrderQty, salePercent, type MarketProduct } from "@/lib/market/catalog";
+import { getCatalog } from "@/lib/server/catalog";
+import { getDelivery } from "@/lib/server/settings";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -27,11 +29,13 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { locale, slug } = await params;
-  const p = productBySlug.get(slug);
+  const p = getCatalog().bySlug.get(slug);
   if (!isLocale(locale) || !p) return {};
   const lineName = lines[p.line]?.name[locale] ?? "";
-  const title = `${p.name} ${p.ref} — Vallejo ${lineName} | PIJILO`;
-  const description = `${lineName} ${p.ref} ${p.name}${p.vol ? `, ${p.vol}` : ""} — ${formatPrice(p.price)}. ${lines[p.line]?.desc[locale] ?? ""}`;
+  const title = p.custom ? `${p.name}${p.vol ? ` ${p.vol}` : ""} — ${p.brand} | PIJILO` : `${p.name} ${p.ref} — Vallejo ${lineName} | PIJILO`;
+  const description = p.custom
+    ? `${p.brand} ${p.name}${p.vol ? `, ${p.vol}` : ""} — ${formatPrice(p.price)}. ${p.description ?? ""}`.trim()
+    : `${lineName} ${p.ref} ${p.name}${p.vol ? `, ${p.vol}` : ""} — ${formatPrice(p.price)}. ${lines[p.line]?.desc[locale] ?? ""}`;
   return {
     title,
     description,
@@ -39,7 +43,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       canonical: `/${locale}/market/${slug}`,
       languages: Object.fromEntries(locales.map((l) => [l, `/${l}/market/${slug}`])),
     },
-    openGraph: { title, description, url: `/${locale}/market/${slug}`, ...(p.photo ? { images: [`/market/img/${p.photo}`] } : {}) },
+    openGraph: {
+      title,
+      description,
+      url: `/${locale}/market/${slug}`,
+      ...(p.image ? { images: [p.image] } : p.photo ? { images: [`/market/img/${p.photo}`] } : {}),
+    },
   };
 }
 
@@ -49,34 +58,40 @@ function hexDistance(a: string, b: string) {
   return Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
 }
 
-function related(p: MarketProduct) {
-  const sameLine = marketProducts.filter((x) => x.line === p.line && x.id !== p.id);
+function related(p: MarketProduct, all: MarketProduct[]) {
+  if (p.custom) return all.filter((x) => x.category === p.category && x.id !== p.id).slice(0, 8);
+  const sameLine = all.filter((x) => x.line === p.line && x.id !== p.id);
   if (p.color) {
     return sameLine
       .filter((x) => x.color)
       .sort((a, b) => hexDistance(a.color!, p.color!) - hexDistance(b.color!, p.color!))
       .slice(0, 8);
   }
-  const i = marketProducts.indexOf(p);
-  return sameLine.sort((a, b) => Math.abs(marketProducts.indexOf(a) - i) - Math.abs(marketProducts.indexOf(b) - i)).slice(0, 8);
+  const pos = new Map(all.map((x, n) => [x.id, n]));
+  const i = pos.get(p.id) ?? 0;
+  return sameLine.sort((a, b) => Math.abs((pos.get(a.id) ?? 0) - i) - Math.abs((pos.get(b.id) ?? 0) - i)).slice(0, 8);
 }
 
 export default async function ProductPage({ params }: Params) {
   const { locale, slug } = await params;
-  const p = productBySlug.get(slug);
+  const catalog = getCatalog();
+  const p = catalog.bySlug.get(slug);
   if (!isLocale(locale) || !p) notFound();
+  const delivery = getDelivery();
+  const sale = salePercent(p);
+  const available = isAvailable(p);
   const dict = getDictionary(locale);
   const t = dict.market;
   const line = lines[p.line];
-  const cat = lineCategory(p.line);
+  const cat = p.custom ? categories.find((c) => c.id === p.category) : lineCategory(p.line);
   const dept = departments.find((d) => d.id === p.dept);
   const loc = locale as Locale;
-  const more = related(p);
+  const more = related(p, catalog.products);
 
   const specs: [string, string | null][] = [
-    [t.code, p.ref],
+    [t.code, p.custom && p.ref === p.barcode ? null : p.ref],
     [t.barcode, p.barcode],
-    [t.series, line?.name[loc] ?? null],
+    [t.series, p.custom ? null : (line?.name[loc] ?? null)],
     [t.type, p.range && !["Color", "Colors"].includes(p.range) ? p.range : null],
     [t.volume, p.vol],
     [dict.market.category, cat ? `${dept?.name[loc]} · ${cat.name[loc]}` : null],
@@ -88,14 +103,15 @@ export default async function ProductPage({ params }: Params) {
     name: `${p.name} ${p.ref}`,
     sku: p.ref,
     ...(p.barcode && p.barcode.length === 13 ? { gtin13: p.barcode } : {}),
-    brand: { "@type": "Brand", name: "Vallejo" },
-    category: line?.name.en,
-    description: line?.desc[loc],
-    ...(p.photo ? { image: `${site.url}/market/img/${p.photo}` } : {}),
+    brand: { "@type": "Brand", name: p.brand },
+    category: line?.name.en ?? cat?.name.en,
+    description: p.description ?? line?.desc[loc],
+    ...(p.image ? { image: `${site.url}${p.image}` } : p.photo ? { image: `${site.url}/market/img/${p.photo}` } : {}),
     offers: {
       "@type": "Offer",
       price: p.price,
       priceCurrency: "GEL",
+      availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       url: `${site.url}/${locale}/market/${p.slug}`,
       seller: { "@type": "Organization", name: site.name },
     },
@@ -105,7 +121,7 @@ export default async function ProductPage({ params }: Params) {
     products: t.products, all: t.all, search: t.search, clearSearch: t.clearSearch, sortLabel: t.sortLabel, sort: t.sort,
     filters: t.filters, category: t.category, line: t.line, color: t.color, finish: t.finish, price: t.price, min: t.min,
     max: t.max, clearAll: t.clearAll, showResults: t.showResults, results: t.results, loadMore: t.loadMore, shown: t.shown,
-    empty: t.empty, add: t.add, added: t.added, ranges: t.ranges,
+    empty: t.empty, add: t.add, added: t.added, ranges: t.ranges, outOfStock: t.outOfStock, onlyLeft: t.onlyLeft, newBadge: t.newBadge,
   };
 
   const kind = visualKind(p);
@@ -126,7 +142,9 @@ export default async function ProductPage({ params }: Params) {
             items={[
               { label: dict.nav.homeLink, href: `/${locale}` },
               { label: dict.nav.market, href: `/${locale}/market` },
-              { label: line?.name[loc] ?? "", href: `/${locale}/market?line=${p.line}` },
+              p.custom
+                ? { label: cat?.name[loc] ?? p.brand, href: `/${locale}/market${cat ? `?cat=${cat.id}` : ""}` }
+                : { label: line?.name[loc] ?? "", href: `/${locale}/market?line=${p.line}` },
               { label: p.name },
             ]}
           />
@@ -162,16 +180,37 @@ export default async function ProductPage({ params }: Params) {
 
             {/* details */}
             <div className="min-w-0">
-              <Link href={`/${locale}/market?line=${p.line}`} className="vx-kicker text-[12px] text-rose-deep hover:underline">
-                {line?.name[loc]?.startsWith("Vallejo") ? line.name[loc] : `Vallejo · ${line?.name[loc] ?? ""}`}
-              </Link>
+              {p.custom ? (
+                <p className="vx-kicker text-[12px] text-rose-deep">
+                  {p.brand}
+                  {cat ? ` · ${cat.name[loc]}` : ""}
+                </p>
+              ) : (
+                <Link href={`/${locale}/market?line=${p.line}`} className="vx-kicker text-[12px] text-rose-deep hover:underline">
+                  {line?.name[loc]?.startsWith("Vallejo") ? line.name[loc] : `Vallejo · ${line?.name[loc] ?? ""}`}
+                </Link>
+              )}
               <h1 className="mt-2 text-[1.9rem] font-semibold leading-tight tracking-tight text-espresso sm:text-[2.4rem]">{p.name}</h1>
               <p className="nums mt-2 text-[14px] text-cocoa/75">
                 {p.ref}
                 {p.vol ? ` · ${p.vol}` : ""}
               </p>
 
-              <p className="nums mt-6 text-[2rem] font-bold leading-none text-espresso">{formatPrice(p.price)}</p>
+              <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="nums text-[2rem] font-bold leading-none text-espresso">{formatPrice(p.price)}</p>
+                {sale > 0 && (
+                  <>
+                    <s className="nums text-[1.15rem] font-medium text-cocoa/55">{formatPrice(p.compareAt!)}</s>
+                    <span className="nums rounded-full bg-rose-deep px-2.5 py-1 text-[12.5px] font-bold text-white">−{sale}%</span>
+                  </>
+                )}
+              </div>
+              {p.stock !== null && (
+                <p className={`nums mt-3 flex items-center gap-2 text-[13.5px] font-semibold ${available ? (p.stock <= 3 ? "text-rose-deep" : "text-[#3f9b5f]") : "text-cocoa/70"}`}>
+                  <span className={`size-2 rounded-full ${available ? (p.stock <= 3 ? "bg-rose-deep" : "bg-[#3f9b5f]") : "bg-cocoa/40"}`} />
+                  {!available ? t.outOfStock : p.stock <= 3 ? fill(t.onlyLeft, { count: p.stock }) : t.inStock}
+                </p>
+              )}
 
               {p.palette && (
                 <div className="mt-6">
@@ -195,8 +234,9 @@ export default async function ProductPage({ params }: Params) {
                 <BuyBox
                   productId={p.id}
                   price={formatPrice(p.price)}
+                  max={maxOrderQty(p)}
                   locale={loc}
-                  t={{ addToCart: t.addToCart, buyNow: t.buyNow, added: t.added, qty: t.qty, decrease: dict.cart.decrease, increase: dict.cart.increase }}
+                  t={{ addToCart: t.addToCart, buyNow: t.buyNow, added: t.added, qty: t.qty, decrease: dict.cart.decrease, increase: dict.cart.increase, outOfStock: t.outOfStock }}
                 />
               </div>
 
@@ -204,9 +244,9 @@ export default async function ProductPage({ params }: Params) {
                 <li className="flex items-center gap-2.5">
                   <Truck className="size-[18px] shrink-0 text-rose-deep" strokeWidth={1.7} />
                   <span className="nums flex flex-wrap gap-x-1.5">
-                    <span className="whitespace-nowrap">{dict.shipping.tbilisi.label} {formatPrice(site.delivery.tbilisi)}</span>
+                    <span className="whitespace-nowrap">{dict.shipping.tbilisi.label} {formatPrice(delivery.tbilisi)}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="whitespace-nowrap">{dict.shipping.regions.label} {formatPrice(site.delivery.regions)}</span>
+                    <span className="whitespace-nowrap">{dict.shipping.regions.label} {formatPrice(delivery.regions)}</span>
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
@@ -215,7 +255,7 @@ export default async function ProductPage({ params }: Params) {
                 </li>
               </ul>
 
-              {line && <p className="mt-7 text-[15px] leading-relaxed text-cocoa">{line.desc[loc]}</p>}
+              {(p.description || line) && <p className="mt-7 whitespace-pre-line text-[15px] leading-relaxed text-cocoa">{p.description ?? line?.desc[loc]}</p>}
 
               <dl className="mt-7 divide-y divide-cocoa/10 border-y border-cocoa/10 text-[14px]">
                 {specs
@@ -236,9 +276,11 @@ export default async function ProductPage({ params }: Params) {
                 <h2 id="related-title" className="vx-title text-[1.7rem] text-espresso">
                   {p.color ? t.similar : t.sameLine}
                 </h2>
-                <Link href={`/${locale}/market?line=${p.line}`} className="link-quiet text-[14px]">
-                  {line?.name[loc]} →
-                </Link>
+                {!p.custom && (
+                  <Link href={`/${locale}/market?line=${p.line}`} className="link-quiet text-[14px]">
+                    {line?.name[loc]} →
+                  </Link>
+                )}
               </div>
               <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4 xl:grid-cols-8">
                 {more.map((x) => (
