@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import { categories, lines } from "@/config/market-taxonomy";
 import { fmtDateTime, gel, STOCK_REASON_LABEL } from "@/lib/admin/format";
 import { adminProduct, stockMoves, unitsSold } from "@/lib/server/products";
-import { getPricing } from "@/lib/server/settings";
+import { getPreorder, getPricing } from "@/lib/server/settings";
 import { startOfDayIso } from "@/lib/server/sales";
 import { deleteProductAction } from "@/app/admin/actions";
 import { ProductVisual } from "@/components/market/ProductVisual";
@@ -23,7 +23,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const sold30 = unitsSold(startOfDayIso(29)).get(p.id) ?? 0;
   const sold90 = unitsSold(startOfDayIso(89)).get(p.id) ?? 0;
   const perDay = sold30 / 30;
-  const cover = p.stock !== null && perDay > 0 ? Math.floor(p.stock / perDay) : null;
+  const cover = p.stock !== null && p.stock > 0 && perDay > 0 ? Math.floor(p.stock / perDay) : null;
+  const owed = p.stock !== null && p.stock < 0 ? -p.stock : 0;
 
   return (
     <>
@@ -54,8 +55,16 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         </div>
         <div className="a-card p-3">
           <span className="block text-[12px] text-muted">მარაგი</span>
-          <span className="nums block text-[18px] font-bold">{p.stock === null ? "არ აღირიცხება" : `${p.stock} ც.`}</span>
-          {cover !== null && <span className="nums text-[12px] text-muted">≈ {cover} დღეს ეყოფა</span>}
+          <span className={`nums block text-[18px] font-bold ${(p.stock ?? 0) > 0 ? "text-good" : ""}`}>{Math.max(0, p.stock ?? 0)} ც.</span>
+          {owed > 0 ? (
+            <Link href="/admin/purchase" className="nums text-[12px] font-semibold text-[#a16a00]">
+              + {owed} ც. შესაკვეთი →
+            </Link>
+          ) : cover !== null ? (
+            <span className="nums text-[12px] text-muted">≈ {cover} დღეს ეყოფა</span>
+          ) : (p.stock ?? 0) <= 0 ? (
+            <span className="text-[12px] text-muted">{p.preorder ? "იყიდება შეკვეთით" : "საიტზე „ამოიწურა“"}</span>
+          ) : null}
         </div>
         <div className="a-card p-3">
           <span className="block text-[12px] text-muted">გაიყიდა</span>
@@ -70,6 +79,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       </div>
 
       <ProductForm
+        shopPreorder={getPreorder()}
         multiplier={getPricing().multiplier}
         categories={[...categories.map((c) => ({ id: c.id, name: c.name.ka })), { id: "other", name: "სხვა" }]}
         product={{
@@ -89,6 +99,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           manualPrice: p.manualPrice,
           compareAt: p.compareAt,
           stock: p.stock,
+          backorder: p.backorder,
           hidden: p.hidden,
           unitEur: p.unitEur,
           lineName: lines[p.line]?.name.ka ?? null,

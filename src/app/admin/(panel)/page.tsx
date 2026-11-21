@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, Gift, Package, Plus, Receipt, ScanBarcode, ShoppingCart, TriangleAlert, TrendingUp, Wallet } from "lucide-react";
+import { ArrowUpRight, Gift, Package, Plus, Receipt, ScanBarcode, ShoppingCart, TriangleAlert, TrendingUp, Truck, Wallet } from "lucide-react";
 import { CHANNEL_LABEL, fmtDay, gel, num, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, timeAgo } from "@/lib/admin/format";
-import { adminCatalog } from "@/lib/server/products";
+import { adminCatalog, purchaseList } from "@/lib/server/products";
 import { listRequests, requestCounts } from "@/lib/server/requests";
 import { dailySeries, orderCounts, recentOrders, startOfDayIso, summary, topProducts } from "@/lib/server/sales";
 import { getSettings } from "@/lib/server/settings";
@@ -22,8 +22,10 @@ export default async function Dashboard() {
   const reqCounts = requestCounts();
   const newRequests = listRequests({ status: "new", limit: 3 });
   const low = getSettings().lowStock;
+  const toBuy = purchaseList();
+  const toBuyUnits = toBuy.reduce((s, l) => s + l.qty, 0);
   const lowStock = adminCatalog()
-    .filter((p) => p.stock !== null && p.stock <= low && !p.hidden)
+    .filter((p) => p.stock !== null && p.stock >= 0 && p.stock <= low && !p.hidden)
     .sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0))
     .slice(0, 6);
 
@@ -52,8 +54,8 @@ export default async function Dashboard() {
       />
 
       {/* to-do strip */}
-      {(toShip > 0 || (reqCounts.new ?? 0) > 0 || lowStock.length > 0) && (
-        <div className="mb-5 grid gap-2.5 sm:grid-cols-3">
+      {(toShip > 0 || (reqCounts.new ?? 0) > 0 || lowStock.length > 0 || toBuy.length > 0) && (
+        <div className="mb-5 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {toShip > 0 && (
             <Link href="/admin/orders?status=paid" className="a-card flex items-center gap-3 p-4 ring-brand/30 transition-colors hover:bg-brand-soft/50">
               <span className="grid size-10 place-items-center rounded-xl bg-brand text-white">
@@ -74,6 +76,20 @@ export default async function Dashboard() {
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-bold text-ink">{reqCounts.new} ახალი ფიგურის მოთხოვნა</span>
                 <span className="block text-[12.5px] text-muted">დაუკავშირდი მომხმარებელს</span>
+              </span>
+              <ArrowUpRight className="size-4 text-muted" />
+            </Link>
+          )}
+          {toBuy.length > 0 && (
+            <Link href="/admin/purchase" className="a-card flex items-center gap-3 p-4 transition-colors hover:bg-canvas">
+              <span className="grid size-10 place-items-center rounded-xl bg-sun text-ink">
+                <Truck className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-bold text-ink">მომწოდებლისგან შესაკვეთი</span>
+                <span className="nums block text-[12.5px] text-muted">
+                  {toBuy.length} პროდუქტი · {toBuyUnits} ც. — გაყიდულია შეკვეთით
+                </span>
               </span>
               <ArrowUpRight className="size-4 text-muted" />
             </Link>
@@ -192,7 +208,7 @@ export default async function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <Empty icon={<Package className="size-5" />} title="ყველაფერი რიგზეა" text="მარაგის აღრიცხვა ჩაირთვება, როცა პროდუქტს რაოდენობას მიუთითებ (სკანერით ან ხელით)." />
+              <Empty icon={<Package className="size-5" />} title="ყველაფერი რიგზეა" text="აქ გამოჩნდება მარაგში არსებული პროდუქტები, რომლებიც იწურება." />
             )}
           </Card>
 

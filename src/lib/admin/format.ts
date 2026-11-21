@@ -87,3 +87,10 @@ export const STOCK_REASON_LABEL: Record<string, string> = {
   cancel: "გაუქმება (დაბრუნდა მარაგში)",
   count: "აღწერა",
 };
+
+/** Delivery time of products sold "to order": 30 → "~1 თვე", 14 → "~2 კვირა", 10 → "~10 დღე". */
+export function leadLabel(days: number) {
+  if (days >= 28 && days % 30 === 0) return `~${days / 30} თვე`;
+  if (days >= 7 && days % 7 === 0) return `~${days / 7} კვირა`;
+  return `~${days} დღე`;
+}

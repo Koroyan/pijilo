@@ -86,6 +86,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <span className="truncate text-[14px] font-bold text-ink">{o.customer_name || (o.channel === "store" ? "მაღაზიის გაყიდვა" : "—")}</span>
                       <Badge tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge>
                       {o.test ? <Badge tone="amber">ტესტი</Badge> : null}
+                      {o.status === "paid" && Number(o.waiting) > 0 ? <Badge tone="amber">შეკვეთით</Badge> : null}
                     </span>
                     <span className="nums mt-0.5 block text-[12.5px] text-muted">
                       {o.id} · {fmtDateTime(o.created_at)}

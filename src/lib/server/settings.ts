@@ -1,21 +1,24 @@
 import "server-only";
 import { market } from "@/config/market";
 import { site } from "@/config/site";
-import { defaultPricing, type Pricing } from "@/lib/market/catalog";
+import { defaultPreorder, defaultPricing, type PreorderSettings, type Pricing } from "@/lib/market/catalog";
 import { one, run } from "./db";
 
 /** Owner-editable settings (admin → Settings). Defaults come from src/config. */
 export type StoreSettings = {
   pricing: Pricing & { rateDate: string };
   delivery: { tbilisi: number; regions: number };
-  /** A tracked product at or below this many units counts as "low stock". */
+  /** A product with this many units or fewer on the shelf counts as "low stock". */
   lowStock: number;
+  /** Selling products that are not in stock (brought in from the supplier) + the delivery time shown. */
+  preorder: PreorderSettings;
 };
 
 const defaults: StoreSettings = {
   pricing: { ...defaultPricing, rateDate: market.rateDate },
   delivery: { tbilisi: site.delivery.tbilisi, regions: site.delivery.regions },
   lowStock: 3,
+  preorder: defaultPreorder,
 };
 
 function read<K extends keyof StoreSettings>(key: K): StoreSettings[K] {
@@ -30,11 +33,12 @@ function read<K extends keyof StoreSettings>(key: K): StoreSettings[K] {
 }
 
 export function getSettings(): StoreSettings {
-  return { pricing: read("pricing"), delivery: read("delivery"), lowStock: read("lowStock") };
+  return { pricing: read("pricing"), delivery: read("delivery"), lowStock: read("lowStock"), preorder: read("preorder") };
 }
 
 export const getPricing = () => read("pricing");
 export const getDelivery = () => read("delivery");
+export const getPreorder = () => read("preorder");
 
 export function saveSetting<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
   run(

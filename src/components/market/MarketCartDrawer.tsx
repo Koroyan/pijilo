@@ -11,6 +11,7 @@ import { maxOrderQty } from "@/lib/market/catalog";
 import { useCatalog } from "./CatalogContext";
 import { useMarketCart } from "./MarketCart";
 import { ProductVisual } from "./ProductVisual";
+import { LineAvailability } from "./StockLine";
 
 export type MarketCartLabels = {
   title: string;
@@ -96,6 +97,7 @@ export function MarketCartDrawer({ locale, t }: { locale: Locale; t: MarketCartL
                             {p.ref}
                             {p.vol ? ` · ${p.vol}` : ""}
                           </p>
+                          <LineAvailability product={p} qty={qty} locale={locale} />
                         </div>
                         <p className="nums shrink-0 text-[14px] font-bold">{formatPrice(total)}</p>
                       </div>

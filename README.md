@@ -139,20 +139,33 @@ The owner's back office — works on a phone and on a computer, in Georgian.
   (paid → shipped → completed, cancel, refund — stock goes back automatically), private notes, print, CSV export.
 - **Figurine requests:** the order form's requests with the customer's photos (private, admin only), status and
   quick WhatsApp / Telegram / call buttons. Telegram notifications keep working as before.
-- **Products:** all Vallejo products + your own. Search by name, code or barcode, filters (low stock, sold out, on sale,
-  hidden, own), quick ± stock. Per product: manual price or the formula, "old price" for a sale (shown crossed out
-  with −X%), stock tracking (off = always available), hide from the shop, stock history, units sold, margin.
+- **Products:** all Vallejo products + your own. Search by name, code or barcode, filters (in stock, running low,
+  to order, stock-only, on sale, hidden, own), quick ± stock. Per product: manual price or the formula, "old price" for
+  a sale (shown crossed out with −X%), stock count, "when not in stock" rule, hide from the shop, stock history,
+  units sold, margin.
 - **Your own products** (`/admin/products/new`): scan the barcode (or type it), name, brand, category, size, photo
   (resized automatically), cost and price (suggests cost × multiplier), sale price, stock. They appear in the market
   at once, with their own page, cart and card payment — exactly like the Vallejo products.
 - **Scanner** (`/admin/scan`): phone camera or any USB barcode scanner (they type like a keyboard). Three modes:
-  *Receive* (+1 per scan, or a set quantity), *Sell* (in-store sale: cash / card / transfer, discount — stock and
-  statistics update), *Check* (price, stock, quick edit). An unknown barcode offers "add new product".
+  *Receive* — a goods-receipt list: every scan adds +1 (or type the quantity, +5 / +10 / +12), then "confirm" adds
+  everything to stock at once and lists the paid orders that were waiting for those products;
+  *Sell* — in-store sale: cash (with change) / card / transfer, discount — stock and statistics update;
+  *Check* — price, stock, quick edit. Lists survive a page refresh. You can also type a product code (`70.950`).
   The camera only works on `https://` (the live site) or `localhost`; on a local network address use a USB scanner.
+- **Vallejo barcodes:** 2,670 of the 2,673 catalog products carry their EAN-13 from the official price lists, so a
+  scan finds the product directly. Every Vallejo barcode is `8429551` (Acrylicos Vallejo's GS1 prefix) + the 5-digit
+  product code + a check digit (70.950 Black → `8429551709507`); an unknown Vallejo barcode is still recognised and
+  the "new product" form is pre-filled with brand, code and category.
+- **Stock and "to order":** the number on a product = units on the shelf. The shop shows "In stock · N" / "Only N
+  left"; a product that is not on the shelf shows "Not in stock — available to order, delivery in about 1 month"
+  and can still be bought (Settings → stock: on/off and the delivery time; per product: "only from stock").
+  Units sold that way push the count below zero — they appear in **To order** (`/admin/purchase`: grouped by series,
+  with Vallejo codes, quantities and € prices, CSV / print) until you scan the delivery in. Orders show which lines
+  are still waiting and turn "arrived ✓" once the stock comes in. In-store sales never push stock below zero.
 - **Statistics:** 7 / 30 / 90 / 365 days, by category, channel and payment, best sellers with profit, stock value at
   cost and at retail, slow movers. **Customers:** who buys and how much. CSV exports open in Excel.
-- **Settings:** price formula and EUR rate, delivery fees, low-stock level, a sale (−X%) on a whole range or category,
-  database backup download.
+- **Settings:** price formula and EUR rate, delivery fees, stock rules ("to order" on/off, delivery time, low-stock
+  level), a sale (−X%) on a whole range or category, database backup download.
 
 **Data:** everything the admin panel stores lives in one SQLite file, `data/pijilo.db`, plus uploaded photos in
 `data/uploads/` (folder set by `DATA_DIR`). It is not in git — download a backup from Settings regularly.

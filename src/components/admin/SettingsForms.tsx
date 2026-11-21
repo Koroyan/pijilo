@@ -2,7 +2,7 @@
 
 import { Loader2, Percent, RefreshCw } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
-import { fetchNbgRateAction, promotionAction, saveDeliveryAction, savePricingAction, type FormState } from "@/app/admin/actions";
+import { fetchNbgRateAction, promotionAction, saveDeliveryAction, savePricingAction, saveStockSettingsAction, type FormState } from "@/app/admin/actions";
 
 function Msg({ state }: { state: FormState }) {
   if (state?.error) return <p className="rounded-xl bg-bad/10 px-3 py-2 text-[13px] font-semibold text-bad">{state.error}</p>;
@@ -89,7 +89,7 @@ export function PricingForm({ pricing }: { pricing: { multiplier: number; eurToG
   );
 }
 
-export function DeliveryForm({ delivery, lowStock }: { delivery: { tbilisi: number; regions: number }; lowStock: number }) {
+export function DeliveryForm({ delivery }: { delivery: { tbilisi: number; regions: number } }) {
   const [state, action, pending] = useActionState(saveDeliveryAction, undefined);
   return (
     <form action={action} className="space-y-4">
@@ -107,12 +107,63 @@ export function DeliveryForm({ delivery, lowStock }: { delivery: { tbilisi: numb
           <input id="regions" name="regions" defaultValue={delivery.regions} inputMode="decimal" className="a-input nums" />
         </div>
       </div>
-      <div>
-        <label className="a-label" htmlFor="lowStock">
-          „მარაგი იწურება“ როცა დარჩა ≤
-        </label>
-        <input id="lowStock" name="lowStock" defaultValue={lowStock} inputMode="numeric" className="a-input nums w-28" />
+      <Msg state={state} />
+      <button type="submit" disabled={pending} className="a-btn-primary">
+        {pending && <Loader2 className="size-4 animate-spin" />}
+        შენახვა
+      </button>
+    </form>
+  );
+}
+
+const LEAD_OPTIONS: [number, string][] = [
+  [7, "1 კვირა"],
+  [14, "2 კვირა"],
+  [21, "3 კვირა"],
+  [30, "1 თვე"],
+  [45, "45 დღე"],
+  [60, "2 თვე"],
+  [90, "3 თვე"],
+];
+
+/** Selling products that are not in stock ("to order") + the delivery time customers see. */
+export function StockForm({ preorder, lowStock }: { preorder: { enabled: boolean; leadDays: number }; lowStock: number }) {
+  const [state, action, pending] = useActionState(saveStockSettingsAction, undefined);
+  const [on, setOn] = useState(preorder.enabled);
+  const options = LEAD_OPTIONS.some(([d]) => d === preorder.leadDays) ? LEAD_OPTIONS : [...LEAD_OPTIONS, [preorder.leadDays, `${preorder.leadDays} დღე`] as [number, string]];
+  return (
+    <form action={action} className="space-y-4">
+      <label className="flex items-start gap-3 text-[14px]">
+        <input type="checkbox" name="preorder" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-0.5 size-4" />
+        <span>
+          <span className="font-semibold">იყიდებოდეს ის, რაც მარაგში არ არის (შეკვეთით)</span>
+          <span className="block text-[12.5px] text-muted">
+            საიტზე ეწერება „მარაგში არ არის — შეკვეთით“ და მიწოდების ვადა. გაყიდულს ნახავ „შესაკვეთში“. გამორთულია = ასეთი პროდუქტი „ამოიწურა“.
+          </span>
+        </span>
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="a-label" htmlFor="leadDays">
+            მიწოდება შეკვეთით
+          </label>
+          <select id="leadDays" name="leadDays" defaultValue={preorder.leadDays} disabled={!on} className="a-input disabled:opacity-50">
+            {options.map(([d, label]) => (
+              <option key={d} value={d}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {!on && <input type="hidden" name="leadDays" value={preorder.leadDays} />}
+        </div>
+        <div>
+          <label className="a-label" htmlFor="lowStock">
+            „იწურება“ როცა დარჩა ≤
+          </label>
+          <input id="lowStock" name="lowStock" defaultValue={lowStock} inputMode="numeric" className="a-input nums" />
+        </div>
       </div>
+      <p className="a-hint">თითო პროდუქტზე სხვა წესიც შეგიძლია: პროდუქტის გვერდი → „როცა მარაგში არ არის“.</p>
       <Msg state={state} />
       <button type="submit" disabled={pending} className="a-btn-primary">
         {pending && <Loader2 className="size-4 animate-spin" />}

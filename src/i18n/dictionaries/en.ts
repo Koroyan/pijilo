@@ -272,8 +272,6 @@ const en: Dictionary = {
     add: "Add",
     added: "Added",
     outOfStock: "Sold out",
-    onlyLeft: "Only {count} left",
-    inStock: "In stock",
     newBadge: "New",
     stockError: "Some items just sold out — your cart has been updated.",
     addToCart: "Add to cart",

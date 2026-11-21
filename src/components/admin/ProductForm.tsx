@@ -4,6 +4,7 @@ import { Camera, Globe, ImagePlus, Loader2, ScanBarcode } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { createProductAction, onlineLookupAction, saveProductAction, type FormState } from "@/app/admin/actions";
+import { leadLabel } from "@/lib/admin/format";
 import { BarcodeScanner, beep } from "./BarcodeScanner";
 
 export type FormProduct = {
@@ -23,6 +24,7 @@ export type FormProduct = {
   manualPrice: boolean;
   compareAt: number | null;
   stock: number | null;
+  backorder: 0 | 1 | null;
   hidden: boolean;
   unitEur: number;
   lineName: string | null;
@@ -52,12 +54,18 @@ export function ProductForm({
   product,
   categories,
   multiplier,
+  shopPreorder,
   initialBarcode = "",
+  initial,
 }: {
   product?: FormProduct;
   categories: Option[];
   multiplier: number;
+  /** The shop-wide rule for products that are not in stock (admin → Settings). */
+  shopPreorder: { enabled: boolean; leadDays: number };
   initialBarcode?: string;
+  /** Pre-fill for a new product (e.g. from a Vallejo barcode: brand, code, category). */
+  initial?: { brand?: string; ref?: string; category?: string };
 }) {
   const isNew = !product;
   const custom = isNew || product.custom;
@@ -66,12 +74,12 @@ export function ProductForm({
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
   const [scanning, setScanning] = useState(false);
   const [name, setName] = useState(product?.name ?? "");
-  const [brand, setBrand] = useState(product?.brand && product.brand !== "PIJILO" ? product.brand : "");
+  const [brand, setBrand] = useState(product?.brand && product.brand !== "PIJILO" ? product.brand : (initial?.brand ?? ""));
   const [description, setDescription] = useState(product?.description ?? "");
   const [cost, setCost] = useState(product?.custom && product.cost ? String(product.cost) : "");
   const [price, setPrice] = useState(product ? (product.manualPrice || product.custom ? String(product.price) : "") : "");
   const [priceMode, setPriceMode] = useState<"auto" | "manual">(product && !product.custom && product.manualPrice ? "manual" : "auto");
-  const [track, setTrack] = useState(product ? product.stock !== null : true);
+  const leadText = leadLabel(shopPreorder.leadDays);
   const [preview, setPreview] = useState<string | null>(product?.image ?? null);
   const [removeImage, setRemoveImage] = useState(false);
   const [lookup, setLookup] = useState<"idle" | "busy" | "none">("idle");
@@ -177,7 +185,7 @@ export function ProductForm({
                   <label className="a-label" htmlFor="category">
                     კატეგორია
                   </label>
-                  <select id="category" name="category" defaultValue={product?.category ?? "other"} className="a-input">
+                  <select id="category" name="category" defaultValue={product?.category ?? initial?.category ?? "other"} className="a-input">
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -195,7 +203,7 @@ export function ProductForm({
                   <label className="a-label" htmlFor="ref">
                     კოდი (SKU)
                   </label>
-                  <input id="ref" name="ref" defaultValue={product?.custom ? product.ref : ""} maxLength={40} className="a-input nums" placeholder="არასავალდებულო" />
+                  <input id="ref" name="ref" defaultValue={product?.custom ? product.ref : (initial?.ref ?? "")} maxLength={40} className="a-input nums" placeholder="არასავალდებულო" />
                 </div>
               </div>
               <div>
@@ -312,21 +320,34 @@ export function ProductForm({
         {/* stock */}
         <section className="a-card space-y-3 p-4 sm:p-5">
           <h2 className="text-[15px] font-bold">მარაგი</h2>
-          <label className="flex items-center gap-3 text-[14px]">
-            <input type="checkbox" name="track" checked={track} onChange={(e) => setTrack(e.target.checked)} className="size-4" />
-            <span>
-              <span className="font-semibold">მარაგის აღრიცხვა</span>
-              <span className="block text-[12.5px] text-muted">გამორთულია = ყოველთვის ხელმისაწვდომია შესაკვეთად</span>
-            </span>
-          </label>
-          {!track && isNew && <input type="hidden" name="track" value="off" />}
-          {track && (
+          <div className="space-y-3">
             <div>
               <label className="a-label" htmlFor="stock">
-                რაოდენობა
+                რაოდენობა (ც.)
               </label>
-              <input id="stock" name="stock" defaultValue={product?.stock ?? (isNew ? 1 : 0)} inputMode="numeric" className="a-input nums w-32" />
+              <input id="stock" name="stock" defaultValue={product ? (product.stock ?? "") : 1} inputMode="numeric" placeholder="0" className="a-input nums w-36" />
             </div>
+            <div>
+              <label className="a-label" htmlFor="backorder">
+                როცა მარაგში არ არის
+              </label>
+              <select id="backorder" name="backorder" defaultValue={product?.backorder === null || product?.backorder === undefined ? "" : String(product.backorder)} className="a-input">
+                <option value="">საერთო წესით ({shopPreorder.enabled ? `შეკვეთით, ${leadText}` : "არ იყიდება"})</option>
+                <option value="1">იყიდება შეკვეთით — მიწოდება {leadText}</option>
+                <option value="0">არ იყიდება — „ამოიწურა“</option>
+              </select>
+            </div>
+          </div>
+          {product && product.stock !== null && product.stock < 0 ? (
+            <p className="rounded-xl bg-[#fff4d6] px-3 py-2 text-[13px] text-[#7a5300]">
+              <b className="nums">{-product.stock} ც.</b> უკვე გაყიდულია შეკვეთით და ჯერ არ ჩამოსულა — იხ.{" "}
+              <a href="/admin/purchase" className="font-semibold underline">
+                შესაკვეთი
+              </a>
+              . მიღებისას მარაგს სკანერით დაამატე, ეს რიცხვი თავისით გასწორდება.
+            </p>
+          ) : (
+            <p className="a-hint">ცარიელი ან 0 = მარაგში არ არის. მარაგს ზრდის სკანერის „მიღება“, აკლებს გაყიდვა.</p>
           )}
         </section>
 

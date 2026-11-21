@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Lock, Truck } from "lucide-react";
+import { Clock, Lock, Truck } from "lucide-react";
 import { categories, departments, lineCategory, lines } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
 import { getDictionary } from "@/i18n";
 import { isLocale, locales, type Locale } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
 import { fill, formatPrice } from "@/lib/format";
-import { isAvailable, maxOrderQty, salePercent, type MarketProduct } from "@/lib/market/catalog";
+import { isAvailable, maxOrderQty, onHand, salePercent, stockState, type MarketProduct } from "@/lib/market/catalog";
+import { leadLong, stockText } from "@/lib/market/stock-text";
 import { getCatalog } from "@/lib/server/catalog";
 import { getDelivery } from "@/lib/server/settings";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
@@ -80,6 +81,9 @@ export default async function ProductPage({ params }: Params) {
   const delivery = getDelivery();
   const sale = salePercent(p);
   const available = isAvailable(p);
+  const state = stockState(p);
+  const st = stockText(locale as Locale);
+  const leadDays = catalog.preorder.leadDays;
   const dict = getDictionary(locale);
   const t = dict.market;
   const line = lines[p.line];
@@ -111,7 +115,7 @@ export default async function ProductPage({ params }: Params) {
       "@type": "Offer",
       price: p.price,
       priceCurrency: "GEL",
-      availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      availability: `https://schema.org/${state === "in" || state === "low" ? "InStock" : state === "preorder" ? "BackOrder" : "OutOfStock"}`,
       url: `${site.url}/${locale}/market/${p.slug}`,
       seller: { "@type": "Organization", name: site.name },
     },
@@ -121,7 +125,7 @@ export default async function ProductPage({ params }: Params) {
     products: t.products, all: t.all, search: t.search, clearSearch: t.clearSearch, sortLabel: t.sortLabel, sort: t.sort,
     filters: t.filters, category: t.category, line: t.line, color: t.color, finish: t.finish, price: t.price, min: t.min,
     max: t.max, clearAll: t.clearAll, showResults: t.showResults, results: t.results, loadMore: t.loadMore, shown: t.shown,
-    empty: t.empty, add: t.add, added: t.added, ranges: t.ranges, outOfStock: t.outOfStock, onlyLeft: t.onlyLeft, newBadge: t.newBadge,
+    empty: t.empty, add: t.add, added: t.added, ranges: t.ranges, outOfStock: t.outOfStock, newBadge: t.newBadge,
   };
 
   const kind = visualKind(p);
@@ -205,10 +209,24 @@ export default async function ProductPage({ params }: Params) {
                   </>
                 )}
               </div>
-              {p.stock !== null && (
-                <p className={`nums mt-3 flex items-center gap-2 text-[13.5px] font-semibold ${available ? (p.stock <= 3 ? "text-rose-deep" : "text-[#3f9b5f]") : "text-cocoa/70"}`}>
-                  <span className={`size-2 rounded-full ${available ? (p.stock <= 3 ? "bg-rose-deep" : "bg-[#3f9b5f]") : "bg-cocoa/40"}`} />
-                  {!available ? t.outOfStock : p.stock <= 3 ? fill(t.onlyLeft, { count: p.stock }) : t.inStock}
+              {state === "preorder" ? (
+                <div className="mt-5 flex gap-3 rounded-2xl bg-cream p-4 ring-1 ring-white/5">
+                  <Clock className="mt-0.5 size-5 shrink-0 text-[#f0b44c]" strokeWidth={1.9} />
+                  <div>
+                    <p className="text-[14.5px] font-semibold text-espresso">{st.preorderTitle}</p>
+                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-cocoa">{fill(st.preorderText, { lead: leadLong(leadDays, loc) })}</p>
+                  </div>
+                </div>
+              ) : state === "out" ? (
+                <p className="mt-4 text-[14px] font-semibold text-cocoa/70">{st.out}</p>
+              ) : (
+                <p className={`nums mt-4 flex items-center gap-2.5 text-[14px] font-semibold ${state === "low" ? "text-rose-deep" : "text-[#4cc38a]"}`}>
+                  <span className="relative flex size-2.5">
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-40 motion-reduce:hidden" />
+                    <span className="relative inline-flex size-2.5 rounded-full bg-current" />
+                  </span>
+                  {fill(state === "low" ? st.low : st.inTitle, { count: onHand(p) })}
+                  {state === "in" && <span className="font-medium text-cocoa">· {st.inText}</span>}
                 </p>
               )}
 
@@ -235,6 +253,9 @@ export default async function ProductPage({ params }: Params) {
                   productId={p.id}
                   price={formatPrice(p.price)}
                   max={maxOrderQty(p)}
+                  onShelf={p.preorder ? onHand(p) : null}
+                  partialText={st.partial}
+                  lead={leadLong(leadDays, loc)}
                   locale={loc}
                   t={{ addToCart: t.addToCart, buyNow: t.buyNow, added: t.added, qty: t.qty, decrease: dict.cart.decrease, increase: dict.cart.increase, outOfStock: t.outOfStock }}
                 />

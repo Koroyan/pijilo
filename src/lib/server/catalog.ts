@@ -2,7 +2,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { buildCatalog, emptyPatch, type Catalog, type CatalogPatch, type CustomProduct, type ProductOverride } from "@/lib/market/catalog";
 import { all } from "./db";
-import { bumpCatalogVersion, catalogVersion, getPricing } from "./settings";
+import { bumpCatalogVersion, catalogVersion, getPreorder, getPricing } from "./settings";
 
 export type ProductRow = {
   id: string;
@@ -19,6 +19,7 @@ export type ProductRow = {
   price: number | null;
   compare_at: number | null;
   stock: number | null;
+  backorder: number | null;
   hidden: number;
   created_at: string;
   updated_at: string;
@@ -39,6 +40,7 @@ export function customFromRow(r: ProductRow): CustomProduct {
     price: r.price ?? 0,
     compareAt: r.compare_at,
     stock: r.stock,
+    backorder: r.backorder === 0 || r.backorder === 1 ? r.backorder : null,
     image: r.image,
     description: r.description,
     hidden: Boolean(r.hidden),
@@ -65,9 +67,16 @@ export function getPatch(opts: { includeHidden?: boolean } = {}): CatalogPatch {
       if (r.stock !== null) o.stock = r.stock;
       if (r.hidden) o.hidden = 1;
       if (r.barcode) o.barcode = r.barcode;
+      if (r.backorder === 0 || r.backorder === 1) o.backorder = r.backorder;
       if (Object.keys(o).length) over[r.id] = o;
     }
-    return { pricing: { multiplier: p.multiplier, eurToGel: p.eurToGel, priceBase: p.priceBase }, over, extra };
+    const pre = getPreorder();
+    return {
+      pricing: { multiplier: p.multiplier, eurToGel: p.eurToGel, priceBase: p.priceBase },
+      preorder: { enabled: pre.enabled, leadDays: pre.leadDays },
+      over,
+      extra,
+    };
   } catch (error) {
     if (!warned) {
       warned = true;
@@ -77,14 +86,15 @@ export function getPatch(opts: { includeHidden?: boolean } = {}): CatalogPatch {
   }
 }
 
-const g = globalThis as unknown as { __pjCatalog?: { version: number; catalog: Catalog } };
+const g = globalThis as unknown as { __pjCatalog?: { version: number; build: typeof buildCatalog; catalog: Catalog } };
 
-/** The live storefront catalog (cached until the owner changes something). */
+/** The live storefront catalog (cached until the owner changes something, or the catalog code itself is reloaded). */
 export function getCatalog(): Catalog {
   const version = catalogVersion();
-  if (g.__pjCatalog && g.__pjCatalog.version === version) return g.__pjCatalog.catalog;
+  const cached = g.__pjCatalog;
+  if (cached && cached.version === version && cached.build === buildCatalog) return cached.catalog;
   const catalog = buildCatalog(getPatch());
-  g.__pjCatalog = { version, catalog };
+  g.__pjCatalog = { version, build: buildCatalog, catalog };
   return catalog;
 }
 

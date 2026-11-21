@@ -4,7 +4,7 @@ import { market } from "@/config/market";
 import { categories, lines } from "@/config/market-taxonomy";
 import { adminCatalog } from "@/lib/server/products";
 import { getSettings } from "@/lib/server/settings";
-import { DeliveryForm, PricingForm, PromoForm } from "@/components/admin/SettingsForms";
+import { DeliveryForm, PricingForm, PromoForm, StockForm } from "@/components/admin/SettingsForms";
 import { Card, PageHeader } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "პარამეტრები" };
@@ -33,8 +33,11 @@ export default async function SettingsPage() {
         </Card>
 
         <div className="space-y-3">
-          <Card title="მიწოდება და მარაგი">
-            <DeliveryForm delivery={s.delivery} lowStock={s.lowStock} />
+          <Card title="მარაგი და შეკვეთით გაყიდვა">
+            <StockForm preorder={s.preorder} lowStock={s.lowStock} />
+          </Card>
+          <Card title="მიწოდების ფასები">
+            <DeliveryForm delivery={s.delivery} />
           </Card>
           <Card title="ფასდაკლება სერიაზე ან კატეგორიაზე">
             <PromoForm

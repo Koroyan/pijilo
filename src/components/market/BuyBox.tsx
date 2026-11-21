@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, Check, ShoppingBag } from "lucide-react";
+import { ArrowRight, Check, Clock, ShoppingBag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Locale } from "@/i18n/config";
+import { fill } from "@/lib/format";
 import { useMarketCart } from "./MarketCart";
 import { Stepper } from "./MarketCartDrawer";
 
@@ -12,6 +13,9 @@ export function BuyBox({
   productId,
   price,
   max,
+  onShelf = null,
+  partialText = "",
+  lead = "",
   locale,
   t,
 }: {
@@ -19,6 +23,11 @@ export function BuyBox({
   price: string;
   /** Most units one order can take (0 = sold out). */
   max: number;
+  /** Units on the shelf for a product that can also be ordered in (null = not needed). */
+  onShelf?: number | null;
+  /** "{now} in stock, the other {rest} arrive {lead}." */
+  partialText?: string;
+  lead?: string;
   locale: Locale;
   t: { addToCart: string; buyNow: string; added: string; qty: string; decrease: string; increase: string; outOfStock: string };
 }) {
@@ -73,6 +82,12 @@ export function BuyBox({
         </div>
         {addButton("flex-1 min-w-0")}
       </div>
+      {onShelf !== null && onShelf > 0 && qty > onShelf && (
+        <p className="nums mt-2.5 flex items-start gap-2 text-[13px] leading-snug text-cocoa">
+          <Clock className="mt-px size-4 shrink-0 text-[#f0b44c]" strokeWidth={2} />
+          {fill(partialText, { now: onShelf, rest: qty - onShelf, lead })}
+        </p>
+      )}
       <button
         type="button"
         onClick={onBuy}

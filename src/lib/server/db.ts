@@ -117,6 +117,20 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS requests_created ON requests(created_at);
   `,
+  // 2 — selling products that are not in stock ("to order"):
+  //   products.backorder: null = shop default, 1 = can be ordered when not in stock, 0 = only from stock;
+  //   order_items.stock_taken = units this line took off the stock count (given back on cancel);
+  //   order_items.backorder   = units that were not on the shelf and have to be brought in.
+  `
+  ALTER TABLE products ADD COLUMN backorder INTEGER;
+  ALTER TABLE order_items ADD COLUMN stock_taken INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE order_items ADD COLUMN backorder INTEGER NOT NULL DEFAULT 0;
+  UPDATE order_items SET stock_taken = COALESCE((
+      SELECT -SUM(m.delta) FROM stock_moves m
+      WHERE m.order_id = order_items.order_id AND m.product_id = order_items.product_id AND m.reason IN ('sale', 'cancel')
+    ), 0)
+    WHERE order_id IN (SELECT id FROM orders WHERE stock_applied = 1);
+  `,
 ];
 
 function migrate(d: DatabaseSync) {
@@ -138,15 +152,23 @@ function migrate(d: DatabaseSync) {
   }
 }
 
-const g = globalThis as unknown as { __pjDb?: DatabaseSync };
+const g = globalThis as unknown as { __pjDb?: DatabaseSync; __pjDbSchema?: number };
 
 export function db(): DatabaseSync {
-  if (g.__pjDb) return g.__pjDb;
+  if (g.__pjDb) {
+    // The connection survives code reloads (dev server, hot updates): apply migrations added since it was opened.
+    if (g.__pjDbSchema !== MIGRATIONS.length) {
+      migrate(g.__pjDb);
+      g.__pjDbSchema = MIGRATIONS.length;
+    }
+    return g.__pjDb;
+  }
   mkdirSync(dataDir, { recursive: true });
   const d = new DatabaseSync(path.join(dataDir, "pijilo.db"), { timeout: 8000 });
   d.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
   migrate(d);
   g.__pjDb = d;
+  g.__pjDbSchema = MIGRATIONS.length;
   return d;
 }
 

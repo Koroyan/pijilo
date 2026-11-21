@@ -1,10 +1,10 @@
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { categories } from "@/config/market-taxonomy";
+import { categories, lines } from "@/config/market-taxonomy";
 import { isAdmin } from "@/lib/admin/auth";
 import { CHANNEL_LABEL, ORDER_STATUS_LABEL, paymentLabel } from "@/lib/admin/format";
 import { all, dataDir, db } from "@/lib/server/db";
-import { adminCatalog } from "@/lib/server/products";
+import { adminCatalog, purchaseList } from "@/lib/server/products";
 import { customers, type OrderRow } from "@/lib/server/sales";
 
 export const runtime = "nodejs";
@@ -76,8 +76,45 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
     const list = adminCatalog();
     return csv(
       "products",
-      ["ID", "სახელი", "ბრენდი", "კოდი", "შტრიხკოდი", "მოცულობა", "კატეგორია", "ფასი", "ძველი ფასი", "თვითღირებულება", "მარაგი", "დამალული", "ჩემი"],
-      list.map((p) => [p.id, p.name, p.brand, p.ref, p.barcode, p.vol, catName(p.category), p.price, p.compareAt, p.cost, p.stock ?? "", p.hidden ? "კი" : "", p.custom ? "კი" : ""]),
+      ["ID", "სახელი", "ბრენდი", "კოდი", "შტრიხკოდი", "მოცულობა", "კატეგორია", "ფასი", "ძველი ფასი", "თვითღირებულება", "მარაგი", "შესაკვეთი", "შეკვეთით გაყიდვა", "დამალული", "ჩემი"],
+      list.map((p) => [
+        p.id,
+        p.name,
+        p.brand,
+        p.ref,
+        p.barcode,
+        p.vol,
+        catName(p.category),
+        p.price,
+        p.compareAt,
+        p.cost,
+        Math.max(0, p.stock ?? 0),
+        p.stock !== null && p.stock < 0 ? -p.stock : "",
+        p.preorder ? "კი" : "არა",
+        p.hidden ? "კი" : "",
+        p.custom ? "კი" : "",
+      ]),
+    );
+  }
+
+  if (kind === "purchase") {
+    // Supplier order: products sold "to order" that are not on the shelf yet.
+    return csv(
+      "purchase",
+      ["კოდი", "შტრიხკოდი", "სახელი", "ბრენდი", "სერია", "მოცულობა", "რაოდენობა", "ფასი €", "ჯამი €", "თვითღირებულება ₾", "შეკვეთები"],
+      purchaseList().map(({ product: p, qty, orders }) => [
+        p.ref,
+        p.barcode,
+        p.name,
+        p.brand,
+        lines[p.line]?.name.en ?? "",
+        p.vol,
+        qty,
+        p.custom ? "" : p.unitEur,
+        p.custom ? "" : Math.round(p.unitEur * qty * 100) / 100,
+        p.custom ? Math.round(p.cost * qty * 100) / 100 : "",
+        orders.map((o) => o.order_id).join(" "),
+      ]),
     );
   }
 

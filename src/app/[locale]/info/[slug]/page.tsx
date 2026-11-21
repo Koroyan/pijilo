@@ -7,7 +7,8 @@ import { getDictionary } from "@/i18n";
 import { isLocale, locales, type Locale } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
 import { formatPrice } from "@/lib/format";
-import { getDelivery } from "@/lib/server/settings";
+import { getDelivery, getPreorder } from "@/lib/server/settings";
+import { leadShort } from "@/lib/market/stock-text";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -42,7 +43,9 @@ export default async function InfoPage({ params }: Params) {
   const dict = getDictionary(loc);
   const page = legalPages[slug];
   const fees = getDelivery();
-  const fillFees = (s: string) => s.replace("{tbilisi}", formatPrice(fees.tbilisi)).replace("{regions}", formatPrice(fees.regions));
+  const lead = leadShort(getPreorder().leadDays, loc);
+  const fillFees = (s: string) =>
+    s.replace("{tbilisi}", formatPrice(fees.tbilisi)).replace("{regions}", formatPrice(fees.regions)).replace("{lead}", lead);
   const l = site.legal;
   const details = [
     [dict.legal.company, l.companyName],

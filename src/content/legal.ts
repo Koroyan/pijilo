@@ -2,7 +2,8 @@ import type { Localized } from "@/i18n/config";
 
 /**
  * Legal and customer-information pages (/[locale]/info/<slug>).
- * Plain, honest wording. {tbilisi} and {regions} are replaced with the current delivery fees.
+ * Plain, honest wording. {tbilisi} and {regions} are replaced with the current delivery fees,
+ * {lead} with the delivery time of products sold "to order" (admin → Settings).
  * Have a lawyer review these texts before going live.
  */
 export type LegalSlug = "terms" | "privacy" | "returns" | "delivery";
@@ -35,6 +36,11 @@ export const legalPages: Record<LegalSlug, Page> = {
             ka: "მარკეტის პროდუქციას ვაგზავნით გადახდის დადასტურების შემდეგ; ზუსტ დროს შეკვეთის დადასტურებისას გეტყვით.",
             en: "Market products ship once the payment is confirmed; we tell you the exact timing when we confirm the order.",
             ru: "Товары маркета отправляем после подтверждения оплаты; точные сроки сообщим при подтверждении заказа.",
+          },
+          {
+            ka: "მარკეტის პროდუქტები, რომლებიც მონიშნულია „მარაგში არ არის — შეკვეთით“, სპეციალურად შენი შეკვეთისთვის ჩამოგვაქვს. მიწოდების სავარაუდო ვადა მითითებულია პროდუქტის გვერდზე ({lead}). თუ ვადა გაგრძელდება, წინასწარ შეგატყობინებთ.",
+            en: "Market products marked “Not in stock — available to order” are brought in especially for your order. The expected delivery time is shown on the product page ({lead}). If it takes longer, we'll let you know in advance.",
+            ru: "Товары маркета с пометкой «Нет в наличии — под заказ» мы привозим специально под ваш заказ. Ориентировочный срок доставки указан на странице товара ({lead}). Если срок увеличится, мы заранее сообщим.",
           },
           {
             ka: "პერსონალური ფიგურა მზადდება ინდივიდუალურად — დამზადების ვადას დეტალების შეთანხმებისას გეტყვით.",

@@ -32,8 +32,10 @@ export type MarketProduct = {
   price: number;
   /** Old price, shown crossed out during a sale (null = no sale). */
   compareAt: number | null;
-  /** Units in stock; null = not tracked (always available to order). */
+  /** Units on the shelf (null = never counted = 0). Below zero = units already sold "to order" and still owed. */
   stock: number | null;
+  /** Can be ordered when nothing is on the shelf (brought in from the supplier, see Catalog.preorder.leadDays). */
+  preorder: boolean;
   /** Added by the owner in the admin panel (not from the Vallejo price list). */
   custom: boolean;
   brand: string;
@@ -53,7 +55,10 @@ export type Pricing = {
   priceBase: "unit" | "srp";
 };
 
-export type ProductOverride = { price?: number; compareAt?: number; stock?: number; hidden?: 1; barcode?: string };
+export type ProductOverride = { price?: number; compareAt?: number; stock?: number; hidden?: 1; barcode?: string; backorder?: 0 | 1 };
+
+/** Selling products that are not in stock: on/off for the whole shop + the expected delivery time. */
+export type PreorderSettings = { enabled: boolean; leadDays: number };
 
 export type CustomProduct = {
   id: string;
@@ -67,6 +72,8 @@ export type CustomProduct = {
   price: number;
   compareAt: number | null;
   stock: number | null;
+  /** null = shop default, 1 = can be ordered when not in stock, 0 = only from stock. */
+  backorder: 0 | 1 | null;
   image: string | null;
   description: string | null;
   hidden?: boolean;
@@ -74,11 +81,13 @@ export type CustomProduct = {
 
 export type CatalogPatch = {
   pricing: Pricing;
+  preorder: PreorderSettings;
   over: Record<string, ProductOverride>;
   extra: CustomProduct[];
 };
 
 export type Catalog = {
+  preorder: PreorderSettings;
   products: MarketProduct[];
   byId: Map<string, MarketProduct>;
   bySlug: Map<string, MarketProduct>;
@@ -91,7 +100,9 @@ export const defaultPricing: Pricing = {
   priceBase: market.priceBase,
 };
 
-export const emptyPatch: CatalogPatch = { pricing: defaultPricing, over: {}, extra: [] };
+export const defaultPreorder: PreorderSettings = { ...market.preorder };
+
+export const emptyPatch: CatalogPatch = { pricing: defaultPricing, preorder: defaultPreorder, over: {}, extra: [] };
 
 /** Site price in GEL for a product's Vallejo prices (EUR). */
 export function priceGel(unitEur: number, srpEur: number | null, pricing: Pricing = defaultPricing): number {
@@ -118,6 +129,8 @@ const rows = raw as unknown as Row[];
 
 export function buildCatalog(patch: CatalogPatch, opts: { includeHidden?: boolean } = {}): Catalog {
   const { pricing, over } = patch;
+  const preorder = patch.preorder ?? defaultPreorder;
+  const allows = (b: 0 | 1 | null | undefined) => (b === 0 || b === 1 ? b === 1 : preorder.enabled);
   const products: MarketProduct[] = [];
 
   for (const [id, ref, slug, name, line, range, vol, unitEur, srpEur, color, family, photo, barcode, real, example, palette] of rows) {
@@ -144,6 +157,7 @@ export function buildCatalog(patch: CatalogPatch, opts: { includeHidden?: boolea
       price: o?.price ?? priceGel(unitEur, srpEur, pricing),
       compareAt: o?.compareAt ?? null,
       stock: o?.stock ?? null,
+      preorder: allows(o?.backorder),
       custom: false,
       brand: "Vallejo",
       image: null,
@@ -177,6 +191,7 @@ export function buildCatalog(patch: CatalogPatch, opts: { includeHidden?: boolea
       price: c.price,
       compareAt: c.compareAt,
       stock: c.stock,
+      preorder: allows(c.backorder),
       custom: true,
       brand: c.brand || "PIJILO",
       image: c.image,
@@ -191,6 +206,7 @@ export function buildCatalog(patch: CatalogPatch, opts: { includeHidden?: boolea
   for (const p of products) if (p.barcode) byBarcode.set(p.barcode, p);
 
   return {
+    preorder,
     products,
     byId: new Map(products.map((p) => [p.id, p])),
     bySlug: new Map(products.map((p) => [p.slug, p])),
@@ -201,12 +217,32 @@ export function buildCatalog(patch: CatalogPatch, opts: { includeHidden?: boolea
 /** Raw Vallejo catalog rows (admin uses them to look up a scanned barcode). */
 export const catalogSize = rows.length;
 
-/** How many of a product one order may contain (stock-aware). */
-export function maxOrderQty(p: MarketProduct) {
-  return p.stock === null ? market.maxQty : Math.max(0, Math.min(market.maxQty, p.stock));
+/** Units on the shelf right now (never negative). */
+export const onHand = (p: Pick<MarketProduct, "stock">) => Math.max(0, p.stock ?? 0);
+
+/**
+ * What the customer sees:
+ * "in" = on the shelf (quantity shown), "low" = only a few left,
+ * "preorder" = not in stock but can be ordered (arrives in ~leadDays), "out" = sold out.
+ */
+export type StockState = "in" | "low" | "preorder" | "out";
+export const LOW_STOCK = 3;
+
+export function stockState(p: Pick<MarketProduct, "stock" | "preorder">): StockState {
+  const n = onHand(p);
+  if (n > 0) return n <= LOW_STOCK ? "low" : "in";
+  return p.preorder ? "preorder" : "out";
 }
 
-export const isAvailable = (p: MarketProduct) => p.stock === null || p.stock > 0;
+/** How many of a product one order may contain. */
+export function maxOrderQty(p: Pick<MarketProduct, "stock" | "preorder">) {
+  return p.preorder ? market.maxQty : Math.min(market.maxQty, onHand(p));
+}
+
+export const isAvailable = (p: Pick<MarketProduct, "stock" | "preorder">) => p.preorder || onHand(p) > 0;
+
+/** Of qty units, how many are not on the shelf and have to be brought in. */
+export const toOrderQty = (p: Pick<MarketProduct, "stock" | "preorder">, qty: number) => (p.preorder ? Math.max(0, qty - onHand(p)) : 0);
 
 /** Sale percentage for the badge (e.g. 20 for -20%), or 0. */
 export function salePercent(p: MarketProduct) {

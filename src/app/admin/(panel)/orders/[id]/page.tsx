@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { CreditCard, MessageCircle, Phone, Truck } from "lucide-react";
 import { categories } from "@/config/market-taxonomy";
 import { CHANNEL_LABEL, DELIVERY_LABEL, fmtDateTime, gel, intlPhone, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, paymentLabel } from "@/lib/admin/format";
+import { toOrderQty } from "@/lib/market/catalog";
+import { getCatalog } from "@/lib/server/catalog";
 import { getOrder, type OrderStatus } from "@/lib/server/sales";
 import { orderStatusAction } from "@/app/admin/actions";
 import { NoteForm } from "@/components/admin/NoteForm";
@@ -37,6 +39,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const data = getOrder(decodeURIComponent(id));
   if (!data) notFound();
   const { order: o, items } = data;
+  // Units of each line that were not on the shelf: stored when the order was paid; for a pending order, what it would be now.
+  const catalog = getCatalog();
+  const later = (it: (typeof items)[number]) => {
+    if (o.channel !== "online") return 0;
+    if (o.stock_applied) return it.backorder;
+    const p = catalog.byId.get(it.product_id);
+    return p ? toOrderQty(p, it.qty) : 0;
+  };
+  // Has the missing stock come in since (the product's count is no longer below zero)?
+  const arrived = (it: (typeof items)[number]) => o.stock_applied === 1 && (catalog.byId.get(it.product_id)?.stock ?? 0) >= 0;
   const profit = o.total - o.shipping - o.cost;
   const wa = intlPhone(o.phone);
 
@@ -59,6 +71,25 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       <div className="grid gap-3 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-3">
+          {o.channel === "online" && ["pending", "paid"].includes(o.status) && items.some((it) => later(it) > 0) && (
+            <p className="flex items-start gap-2.5 rounded-2xl bg-[#fff4d6] px-4 py-3 text-[13.5px] text-[#7a5300]">
+              <Truck className="mt-0.5 size-4 shrink-0" />
+              <span>
+                ამ შეკვეთაში არის პროდუქტი, რომელიც შეკვეთით გაიყიდა (მარაგში არ იყო).{" "}
+                {items.some((it) => later(it) > 0 && !arrived(it)) ? (
+                  <>
+                    გაგზავნამდე ჩამოიტანე —{" "}
+                    <Link href="/admin/purchase" className="font-semibold underline">
+                      შესაკვეთის სია
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <b>ყველაფერი ჩამოვიდა — შეგიძლია გააგზავნო.</b>
+                )}
+              </span>
+            </p>
+          )}
           <Card title={`პროდუქცია · ${items.reduce((s, i) => s + i.qty, 0)} ც.`} pad={false}>
             <ul className="divide-y divide-line">
               {items.map((it, i) => (
@@ -72,6 +103,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       {it.ref ?? ""}
                       {it.category ? ` · ${categories.find((c) => c.id === it.category)?.name.ka ?? ""}` : ""} · {gel(it.price)} / ც.
                     </span>
+                    {later(it) > 0 && ["pending", "paid"].includes(o.status) && (
+                      <span className="mt-1 inline-flex">
+                        {arrived(it) ? <Badge tone="green">{later(it)} ც. შეკვეთით · ჩამოვიდა ✓</Badge> : <Badge tone="amber">{later(it)} ც. შეკვეთით · ჯერ არ ჩამოსულა</Badge>}
+                      </span>
+                    )}
                   </span>
                   <span className="nums text-[14px] font-bold">{gel(it.price * it.qty)}</span>
                 </li>

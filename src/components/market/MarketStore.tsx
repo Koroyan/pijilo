@@ -8,12 +8,14 @@ import { market } from "@/config/market";
 import { categories, colorFamilies, departments, lines, type DepartmentId } from "@/config/market-taxonomy";
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
-import { isAvailable, salePercent, type MarketProduct } from "@/lib/market/catalog";
+import { isAvailable, onHand, salePercent, type MarketProduct } from "@/lib/market/catalog";
+import { stockText } from "@/lib/market/stock-text";
 import { buildSearchIndex, parseQuery, score, searchFilter } from "@/lib/market/search";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
 import { useCatalog } from "./CatalogContext";
 import { useMarketCart } from "./MarketCart";
 import { colorFill, inkOn, isTinted, ProductVisual, visualKind } from "./ProductVisual";
+import { STOCK_GREEN, StockLine } from "./StockLine";
 
 export type MarketLabels = {
   products: string;
@@ -40,7 +42,6 @@ export type MarketLabels = {
   added: string;
   ranges: string;
   outOfStock: string;
-  onlyLeft: string;
   newBadge: string;
 };
 
@@ -57,9 +58,11 @@ type Filters = {
   min: string;
   max: string;
   sort: SortKey;
+  /** Only products on the shelf right now. */
+  stock: boolean;
 };
 
-const EMPTY: Filters = { q: "", dept: "all", cat: null, lines: [], colors: [], finish: [], min: "", max: "", sort: "featured" };
+const EMPTY: Filters = { q: "", dept: "all", cat: null, lines: [], colors: [], finish: [], min: "", max: "", sort: "featured", stock: false };
 const GENERIC_RANGES = new Set(["Color", "Colors", "Assortment"]);
 // Order of the range posters (brochure covers) on the store front.
 const POSTER_LINES = [
@@ -85,6 +88,7 @@ function readUrl(): Filters {
     min: s.get("min") ?? "",
     max: s.get("max") ?? "",
     sort: (["featured", "priceAsc", "priceDesc", "name", "code"].includes(s.get("sort") ?? "") ? s.get("sort") : "featured") as SortKey,
+    stock: s.get("stock") === "1",
   };
 }
 
@@ -99,6 +103,7 @@ function writeUrl(f: Filters) {
   if (f.min) s.set("min", f.min);
   if (f.max) s.set("max", f.max);
   if (f.sort !== "featured") s.set("sort", f.sort);
+  if (f.stock) s.set("stock", "1");
   const qs = s.toString();
   window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
 }
@@ -143,10 +148,11 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
       if (skip !== "colors" && f.colors.length && !(p.family && f.colors.includes(p.family))) return false;
       if (skip !== "finish" && f.finish.length && !(p.range && f.finish.includes(p.range))) return false;
       if (p.price < minN || p.price > maxN) return false;
+      if (f.stock && onHand(p) <= 0) return false;
       if (found && !found(p.id)) return false;
       return true;
     },
-    [f.dept, f.cat, f.lines, f.colors, f.finish, minN, maxN, found],
+    [f.dept, f.cat, f.lines, f.colors, f.finish, f.stock, minN, maxN, found],
   );
 
   const results = useMemo(() => {
@@ -163,7 +169,8 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
       case "code":
         return list.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
       default:
-        return q ? list.sort((a, b) => byScore(b) - byScore(a)) : list;
+        // Best match first; otherwise what is on the shelf right now comes first (stable sort keeps the catalog order).
+        return q ? list.sort((a, b) => byScore(b) - byScore(a)) : list.sort((a, b) => Number(onHand(b) > 0) - Number(onHand(a) > 0));
     }
   }, [products, pass, f.sort, dq, index, terms]);
 
@@ -186,6 +193,8 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
     };
   }, [products, pass]);
 
+  const onShelf = useMemo(() => products.filter((p) => onHand(p) > 0).length, [products]);
+
   const deptCounts = useMemo(() => {
     const c = { all: products.length, models: 0, "fine-arts": 0 } as Record<Dept, number>;
     for (const p of products) c[p.dept] += 1;
@@ -193,9 +202,9 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
   }, [products]);
 
   const activeCount =
-    (f.cat ? 1 : 0) + f.lines.length + f.colors.length + f.finish.length + (f.min ? 1 : 0) + (f.max ? 1 : 0);
+    (f.cat ? 1 : 0) + f.lines.length + f.colors.length + f.finish.length + (f.min ? 1 : 0) + (f.max ? 1 : 0) + (f.stock ? 1 : 0);
 
-  const clearAll = () => update({ cat: null, lines: [], colors: [], finish: [], min: "", max: "", q: "" });
+  const clearAll = () => update({ cat: null, lines: [], colors: [], finish: [], min: "", max: "", q: "", stock: false });
 
   const filtersPanel = (
     <FacetPanel f={f} t={t} locale={locale} facet={facet} update={update} />
@@ -281,6 +290,20 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
         <section aria-live="polite" className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <p className="nums mr-1 text-[13px] text-cocoa/80">{fill(t.results, { count: results.length })}</p>
+            {onShelf > 0 && (
+              <button
+                type="button"
+                aria-pressed={f.stock}
+                onClick={() => update({ stock: !f.stock })}
+                className={`nums inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors ${
+                  f.stock ? "border-transparent bg-espresso text-ivory" : "border-cocoa/15 bg-paper text-espresso hover:border-cocoa/40"
+                }`}
+              >
+                <span className="size-2 rounded-full" style={{ background: STOCK_GREEN }} />
+                {stockText(locale).inStockOnly}
+                <span className={f.stock ? "text-ivory/70" : "text-cocoa/60"}>{onShelf}</span>
+              </button>
+            )}
             <ActiveChips f={f} t={t} locale={locale} update={update} />
             {activeCount > 0 && (
               <button type="button" onClick={clearAll} className="text-[13px] font-semibold text-rose-deep hover:underline">
@@ -448,9 +471,7 @@ export function ProductCard({ product, locale, t }: { product: MarketProduct; lo
           {product.ref}
           {product.vol ? ` · ${product.vol}` : ""}
         </p>
-        {product.stock !== null && product.stock > 0 && product.stock <= 3 && (
-          <p className="nums mt-1 text-[11.5px] font-semibold text-rose-deep">{fill(t.onlyLeft, { count: product.stock })}</p>
-        )}
+        <StockLine product={product} locale={locale} className="mt-1.5" />
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
           <p className="nums flex flex-wrap items-baseline gap-x-1.5 text-[16px] font-bold text-espresso">
             {formatPrice(product.price)}

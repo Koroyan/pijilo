@@ -9,6 +9,7 @@ import { maxOrderQty } from "@/lib/market/catalog";
 import { useMarketCart } from "./MarketCart";
 import { Stepper } from "./MarketCartDrawer";
 import { ProductVisual } from "./ProductVisual";
+import { LineAvailability, PreorderNotice } from "./StockLine";
 
 export type CheckoutLabels = {
   contact: string;
@@ -145,6 +146,7 @@ export function CheckoutForm({
                     {p.ref}
                     {p.vol ? ` · ${p.vol}` : ""}
                   </p>
+                  <LineAvailability product={p} qty={qty} locale={locale} />
                 </div>
                 <p className="nums shrink-0 text-[14px] font-semibold text-espresso">{formatPrice(lineTotal)}</p>
               </div>
@@ -163,6 +165,9 @@ export function CheckoutForm({
           </li>
         ))}
       </ul>
+      <div className="mt-3">
+        <PreorderNotice lines={lines} locale={locale} />
+      </div>
       <dl className="nums mt-4 space-y-2 border-t border-cocoa/10 pt-4 text-[14px]">
         <div className="flex justify-between text-cocoa">
           <dt>{t.subtotal}</dt>

@@ -11,11 +11,16 @@ import {
   adminProduct,
   createCustomProduct,
   deleteCustomProduct,
+  digitsOfRef,
   findByBarcode,
+  receiveStock,
   searchText,
   setStock,
   updateProduct,
+  vallejoCodeFromBarcode,
+  waitingOrders,
   type AdminProduct,
+  type WaitingOrder,
 } from "@/lib/server/products";
 import { REQUEST_STATUSES, updateRequest, type RequestStatus } from "@/lib/server/requests";
 import { ORDER_STATUSES, recordStoreSale, saveOrderNote, setOrderStatus, type OrderStatus } from "@/lib/server/sales";
@@ -31,6 +36,11 @@ function money(f: FormData, k: string): number | null {
   if (!raw) return null;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+/** "" = shop default, "1" = sell when not in stock, "0" = only from stock. */
+function backorderField(f: FormData): 0 | 1 | null {
+  const v = str(f, "backorder", 2);
+  return v === "1" ? 1 : v === "0" ? 0 : null;
 }
 function int(f: FormData, k: string): number | null {
   const raw = str(f, k, 12).replace(/[^\d-]/g, "");
@@ -107,6 +117,7 @@ export async function saveProductAction(_prev: FormState, form: FormData): Promi
       price,
       compareAt: compareAt && compareAt > price ? compareAt : null,
       hidden,
+      backorder: backorderField(form),
     });
   } else {
     const manual = priceMode === "manual" && price !== null && price > 0;
@@ -116,15 +127,13 @@ export async function saveProductAction(_prev: FormState, form: FormData): Promi
       price: manual ? price : null,
       compareAt: compareAt && compareAt > effective ? compareAt : null,
       hidden,
+      backorder: backorderField(form),
     });
   }
 
-  // Stock: "" = not tracked, number = exact count.
-  const tracking = form.get("track") === "on";
+  // Stock count (stocktake). Empty = leave as it is. Below zero = units sold "to order" and still owed.
   const stockVal = int(form, "stock");
-  if (!tracking && p.stock !== null) setStock(id, null);
-  if (tracking && stockVal !== null && stockVal !== p.stock) setStock(id, Math.max(0, stockVal), "ხელით შეცვლა");
-  if (tracking && stockVal === null && p.stock === null) setStock(id, 0);
+  if (stockVal !== null && stockVal !== (p.stock ?? 0)) setStock(id, Math.max(-9999, Math.min(99999, stockVal)), "ხელით შეცვლა");
 
   catalogChanged();
   refreshAdmin();
@@ -146,8 +155,8 @@ export async function createProductAction(_prev: FormState, form: FormData): Pro
   const file = form.get("image");
   if (isImageFile(file)) image = productImageUrl(await saveImage(file, "products", { optimize: true }));
   const compareAt = money(form, "compareAt");
-  const tracking = form.get("track") !== "off";
-  const stock = tracking ? Math.max(0, int(form, "stock") ?? 0) : null;
+  const stockIn = int(form, "stock");
+  const stock = stockIn === null ? null : Math.max(0, Math.min(99999, stockIn));
   const id = createCustomProduct({
     name,
     brand: str(form, "brand", 60) || "PIJILO",
@@ -161,6 +170,7 @@ export async function createProductAction(_prev: FormState, form: FormData): Pro
     price,
     compareAt: compareAt && compareAt > price ? compareAt : null,
     stock,
+    backorder: backorderField(form),
   });
   catalogChanged();
   refreshAdmin();
@@ -186,6 +196,22 @@ export async function stockDeltaAction(id: string, delta: number, reason: "recei
   return next;
 }
 
+/** Goods receipt from the scanner: all lines at once. Returns the new counts + paid orders that were waiting for these products. */
+export async function receiveStockAction(
+  items: { id: string; qty: number }[],
+  note?: string,
+): Promise<{ ok: boolean; stocks: Record<string, number>; waiting: WaitingOrder[] }> {
+  await requireAdmin();
+  const list = (Array.isArray(items) ? items : []).slice(0, 500).map((it) => ({ id: String(it.id).slice(0, 120), qty: Math.trunc(Number(it.qty)) }));
+  const known = new Set(adminCatalog().map((p) => p.id));
+  const valid = list.filter((it) => known.has(it.id) && it.qty > 0);
+  if (!valid.length) return { ok: false, stocks: {}, waiting: [] };
+  const done = receiveStock(valid, note ? String(note).slice(0, 200) : undefined);
+  catalogChanged();
+  refreshAdmin();
+  return { ok: true, stocks: Object.fromEntries(done.map((d) => [d.id, d.stock])), waiting: waitingOrders(valid.map((v) => v.id)) };
+}
+
 export type ScanResult = {
   id: string;
   name: string;
@@ -196,10 +222,14 @@ export type ScanResult = {
   price: number;
   cost: number;
   stock: number | null;
+  /** Can be sold online when not in stock. */
+  preorder: boolean;
   hidden: boolean;
   custom: boolean;
   image: string | null;
   photo: string | null;
+  /** Exact paint color (hex) — shown as a swatch when there is no photo. */
+  color: string | null;
 };
 
 const toScan = (p: AdminProduct): ScanResult => ({
@@ -212,16 +242,44 @@ const toScan = (p: AdminProduct): ScanResult => ({
   price: p.price,
   cost: p.cost,
   stock: p.stock,
+  preorder: p.preorder,
   hidden: p.hidden,
   custom: p.custom,
   image: p.image,
-  photo: p.photo ? `/market/img/${p.photo}` : null,
+  photo: p.photo ? `/market/img/${p.photo}` : p.example ? `/market/${p.example}` : null,
+  color: p.color,
 });
 
 export async function lookupBarcodeAction(code: string): Promise<ScanResult | null> {
   await requireAdmin();
   const p = findByBarcode(String(code).slice(0, 64));
   return p ? toScan(p) : null;
+}
+
+/**
+ * An unknown barcode: if it is a Vallejo barcode (8429551…), tell which product code and series it
+ * encodes so the new product can be pre-filled.
+ */
+export async function barcodeHintAction(code: string): Promise<{ brand: string; ref: string; line: string | null; category: string | null } | null> {
+  await requireAdmin();
+  const v = vallejoCodeFromBarcode(String(code).replace(/\s/g, "").slice(0, 14));
+  if (!v) return null;
+  // The series = the one most products with the same code prefix (70… = Model Color, 72… = Game Color …) belong to.
+  const votes = new Map<string, { n: number; category: string }>();
+  for (const p of adminCatalog()) {
+    if (p.custom || !p.line) continue;
+    const d = digitsOfRef(p.ref);
+    if (d.length !== 5 || d.slice(0, 2) !== v.slice(0, 2)) continue;
+    const cur = votes.get(p.line) ?? { n: 0, category: p.category };
+    votes.set(p.line, { n: cur.n + 1, category: p.category });
+  }
+  const best = [...votes.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+  return {
+    brand: "Vallejo",
+    ref: `${v.slice(0, 2)}.${v.slice(2)}`,
+    line: best ? (lineTaxonomy[best[0]]?.name.ka ?? best[0]) : null,
+    category: best?.[1].category ?? null,
+  };
 }
 
 /** Quick product search for the in-store sale screen (name, code or barcode). */
@@ -366,7 +424,18 @@ export async function saveDeliveryAction(_prev: FormState, form: FormData): Prom
   const regions = money(form, "regions");
   if (tbilisi === null || regions === null) return { error: "შეიყვანე ორივე ფასი." };
   saveSetting("delivery", { tbilisi, regions });
-  saveSetting("lowStock", Math.max(0, int(form, "lowStock") ?? 3));
+  catalogChanged();
+  refreshAdmin();
+  return { ok: true, message: "შენახულია ✓" };
+}
+
+/** Stock settings: selling products that are not in stock ("to order"), delivery time, low-stock level. */
+export async function saveStockSettingsAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const leadDays = int(form, "leadDays");
+  if (leadDays === null || leadDays < 1 || leadDays > 365) return { error: "მიწოდების ვადა 1–365 დღე უნდა იყოს." };
+  saveSetting("preorder", { enabled: form.get("preorder") === "on", leadDays });
+  saveSetting("lowStock", Math.max(0, Math.min(999, int(form, "lowStock") ?? 3)));
   catalogChanged();
   refreshAdmin();
   return { ok: true, message: "შენახულია ✓" };

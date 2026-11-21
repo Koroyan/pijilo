@@ -9,6 +9,7 @@ import { CartProvider } from "@/components/CartContext";
 import { MotionProvider } from "@/components/MotionProvider";
 import { productImages } from "@/lib/images";
 import "../globals.css";
+import { ignoreExtensionErrors } from "@/lib/dev/ignore-extension-errors";
 
 const manrope = Manrope({ subsets: ["latin", "cyrillic"], variable: "--font-manrope", display: "swap" });
 const notoSansGeorgian = Noto_Sans_Georgian({ subsets: ["georgian"], variable: "--font-noto-sans-georgian", display: "swap" });
@@ -27,19 +28,6 @@ const notoSerifGeorgian = Noto_Serif_Georgian({
   variable: "--font-noto-serif-georgian",
   display: "swap",
 });
-
-// Dev only: browser extensions (e.g. crypto wallets) inject scripts that throw on plain-http LAN addresses
-// ("SubtleCrypto not available!"). Keep those out of the Next.js error overlay; they still log in the console.
-const ignoreExtensionErrors = `(function () {
-  var ext = /^(chrome|moz|safari(-web)?)-extension:\\/\\//;
-  function fromExtension(file, err) {
-    if (file && ext.test(file)) return true;
-    var first = err && typeof err.stack === "string" && err.stack.match(/[a-z-]+:\\/\\/[^\\s)]+/);
-    return !!first && ext.test(first[0]);
-  }
-  window.addEventListener("error", function (e) { if (fromExtension(e.filename, e.error)) e.stopImmediatePropagation(); }, true);
-  window.addEventListener("unhandledrejection", function (e) { if (fromExtension("", e.reason)) e.stopImmediatePropagation(); }, true);
-})();`;
 
 // No `dynamicParams = false` here: it would apply to every page below and turn all market product pages
 // (rendered on first visit) into 404s. Unknown languages still get a 404 from notFound() in the layout.

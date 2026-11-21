@@ -12,6 +12,7 @@ import {
   ScanBarcode,
   Settings,
   Store,
+  Truck,
   Users,
   X,
 } from "lucide-react";
@@ -20,7 +21,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/admin/actions";
 
-type Counts = { orders: number; requests: number; low: number };
+type Counts = { orders: number; requests: number; low: number; owed: number };
 
 const NAV = [
   { href: "/admin", label: "მთავარი", Icon: LayoutDashboard, exact: true },
@@ -28,6 +29,7 @@ const NAV = [
   { href: "/admin/requests", label: "ფიგურების მოთხოვნები", short: "მოთხოვნები", Icon: Gift, count: "requests" as const },
   { href: "/admin/products", label: "პროდუქტები", Icon: Package, count: "low" as const },
   { href: "/admin/scan", label: "სკანერი და გაყიდვა", short: "სკანერი", Icon: ScanBarcode },
+  { href: "/admin/purchase", label: "შესაკვეთი", Icon: Truck, count: "owed" as const },
   { href: "/admin/stats", label: "სტატისტიკა", Icon: ChartColumn },
   { href: "/admin/customers", label: "მომხმარებლები", Icon: Users },
   { href: "/admin/settings", label: "პარამეტრები", Icon: Settings },
@@ -43,7 +45,7 @@ export function AdminShell({ counts, testMode, children }: { counts: Counts; tes
     key && counts[key] > 0 ? (
       <span
         className={`nums ml-auto grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold leading-5 ${
-          key === "low" ? "bg-sun/30 text-[#8a5a00]" : dark ? "bg-white text-ink" : "bg-brand text-white"
+          key === "low" || key === "owed" ? "bg-sun/30 text-[#8a5a00]" : dark ? "bg-white text-ink" : "bg-brand text-white"
         }`}
       >
         {counts[key]}

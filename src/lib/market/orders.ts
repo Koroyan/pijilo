@@ -3,11 +3,11 @@ import { market } from "@/config/market";
 import { lines } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
 import { getCatalog } from "@/lib/server/catalog";
-import { markOrderPaid, orderExists } from "@/lib/server/sales";
+import { markOrderPaid, orderExists, orderItems } from "@/lib/server/sales";
 import { getDelivery } from "@/lib/server/settings";
 import { formatPrice } from "@/lib/format";
 import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
-import type { MarketProduct } from "./catalog";
+import { onHand, toOrderQty, type MarketProduct } from "./catalog";
 
 export type DeliveryMethod = "tbilisi" | "regions";
 
@@ -44,11 +44,11 @@ export function priceOrder(input: CheckoutInput): PricedOrder | null {
   return { lines: out, subtotal, shipping, total: subtotal + shipping };
 }
 
-/** Products whose tracked stock is lower than the ordered quantity → how many are left (0 = sold out). */
+/** "Only from stock" products ordered beyond what is on the shelf → how many are left (0 = sold out). */
 export function stockShortage(order: PricedOrder): Record<string, number> | null {
   const short: Record<string, number> = {};
   for (const l of order.lines) {
-    if (l.product.stock !== null && l.qty > l.product.stock) short[l.product.id] = Math.max(0, l.product.stock);
+    if (!l.product.preorder && l.qty > onHand(l.product)) short[l.product.id] = onHand(l.product);
   }
   return Object.keys(short).length ? short : null;
 }
@@ -59,10 +59,11 @@ export const newOrderId = () =>
 /** Owner-facing Telegram summary (Georgian). */
 export function orderMessage(orderId: string, order: PricedOrder, input: CheckoutInput, test: boolean) {
   const c = input.customer;
-  const items = order.lines.map(
-    ({ product: p, qty, total }) =>
-      `• ${escapeHtml(lines[p.line]?.name.en ?? "")} ${p.ref} ${escapeHtml(p.name)}${p.vol ? ` (${escapeHtml(p.vol)})` : ""} × ${qty} — ${formatPrice(total)}`,
-  );
+  const items = order.lines.map(({ product: p, qty, total }) => {
+    const later = toOrderQty(p, qty);
+    const tag = later ? ` ⏳ <i>${later === qty ? "შეკვეთით" : `${later} ც. შეკვეთით`}</i>` : "";
+    return `• ${escapeHtml(lines[p.line]?.name.en ?? p.brand)} ${p.ref} ${escapeHtml(p.name)}${p.vol ? ` (${escapeHtml(p.vol)})` : ""} × ${qty} — ${formatPrice(total)}${tag}`;
+  });
   return [
     `🛒 <b>Vallejo მარკეტი — ახალი შეკვეთა</b>`,
     `№ <code>${orderId}</code> · <i>ელოდება გადახდას</i>${test ? " · 🧪 სატესტო" : ""}`,
@@ -92,6 +93,17 @@ export function requestOrigin(request: Request) {
   return host ? `${proto.split(",")[0]}://${host.split(",")[0]}` : site.url;
 }
 
+/** Lines of a paid order that were not on the shelf (owner has to order them from the supplier). */
+function toBringIn(orderId: string): string[] {
+  try {
+    const later = orderItems(orderId).filter((it) => it.backorder > 0);
+    if (!later.length) return [];
+    return ["", "⏳ <b>მომწოდებლისგან შესაკვეთი:</b>", ...later.map((it) => `• ${escapeHtml(it.ref ?? "")} ${escapeHtml(it.name)} × ${it.backorder}`)];
+  } catch {
+    return [];
+  }
+}
+
 export const isOrderId = (id: string) => /^PJ-[A-Z0-9]{4,16}-[A-Z0-9]{2,6}$/.test(id);
 
 // Telegram "paid" notice is sent once per order, whichever arrives first:
@@ -111,6 +123,7 @@ export async function notifyPaidOnce(info: { orderId: string; amount: number; ma
     `თანხა: <b>${info.amount.toFixed(2)} ₾</b>`,
     info.maskedCard ? `ბარათი: ${escapeHtml(info.maskedCard)}` : null,
     info.paymentId ? `Flitt payment_id: ${escapeHtml(info.paymentId)}` : null,
+    ...toBringIn(info.orderId),
   ]
     .filter(Boolean)
     .join("\n");

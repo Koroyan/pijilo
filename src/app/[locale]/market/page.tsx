@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BadgeCheck, Lock, Truck } from "lucide-react";
+import { BadgeCheck, Clock, Lock, Truck } from "lucide-react";
 import { market } from "@/config/market";
 import { getDictionary } from "@/i18n";
 import { isLocale, locales } from "@/i18n/config";
@@ -9,6 +9,7 @@ import { fill, formatPrice } from "@/lib/format";
 import { getCatalog } from "@/lib/server/catalog";
 import { getDelivery } from "@/lib/server/settings";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
+import { leadShort, stockText } from "@/lib/market/stock-text";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -40,7 +41,8 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
   const dict = getDictionary(locale);
   const t = dict.market;
   const banner = lineMedia("market")?.banner;
-  const count = getCatalog().products.length;
+  const { products, preorder } = getCatalog();
+  const count = products.length;
   const delivery = getDelivery();
 
   return (
@@ -93,6 +95,12 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
                   <Lock className="size-4 text-rose-deep" strokeWidth={1.8} />
                   {t.securePayment}
                 </li>
+                {preorder.enabled && (
+                  <li className="nums flex items-center gap-1.5">
+                    <Clock className="size-4 text-rose-deep" strokeWidth={1.8} />
+                    {fill(stockText(locale).strip, { lead: leadShort(preorder.leadDays, locale) })}
+                  </li>
+                )}
               </ul>
             </div>
           </div>
@@ -126,7 +134,6 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
               added: t.added,
               ranges: t.ranges,
               outOfStock: t.outOfStock,
-              onlyLeft: t.onlyLeft,
               newBadge: t.newBadge,
             }}
           />

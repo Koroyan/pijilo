@@ -12,7 +12,7 @@ import { Badge, Empty, FilterTabs, PageHeader, Pager } from "@/components/admin/
 export const metadata: Metadata = { title: "პროდუქტები" };
 
 const PER = 40;
-const FILTERS: ProductFilter[] = ["all", "tracked", "low", "out", "sale", "custom", "manual", "hidden"];
+const FILTERS: ProductFilter[] = ["all", "instock", "low", "owed", "stockonly", "sale", "custom", "manual", "hidden"];
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -62,9 +62,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         active={filter}
         items={[
           { key: "all", label: "ყველა", href: link({ filter: "all", page: 1 }) },
-          { key: "tracked", label: "მარაგით", href: link({ filter: "tracked", page: 1 }), count: count("tracked") },
+          { key: "instock", label: "მარაგშია", href: link({ filter: "instock", page: 1 }), count: count("instock") },
           { key: "low", label: "იწურება", href: link({ filter: "low", page: 1 }), count: count("low") },
-          { key: "out", label: "ამოიწურა", href: link({ filter: "out", page: 1 }), count: count("out") },
+          { key: "owed", label: "შესაკვეთი", href: link({ filter: "owed", page: 1 }), count: count("owed") },
+          { key: "stockonly", label: "მხოლოდ მარაგიდან", href: link({ filter: "stockonly", page: 1 }), count: count("stockonly") },
           { key: "sale", label: "ფასდაკლებით", href: link({ filter: "sale", page: 1 }), count: count("sale") },
           { key: "custom", label: "ჩემი დამატებული", href: link({ filter: "custom", page: 1 }), count: count("custom") },
           { key: "manual", label: "ხელით ფასი", href: link({ filter: "manual", page: 1 }), count: count("manual") },
@@ -114,6 +115,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                         </Badge>
                       )}
                       {p.custom && <Badge tone="blue">შენი</Badge>}
+                      {!p.preorder && <Badge>მხოლოდ მარაგიდან</Badge>}
                       {p.compareAt && <Badge tone="red">ფასდაკლება</Badge>}
                     </span>
                     <span className="nums mt-0.5 block truncate text-[12.5px] text-muted">

@@ -41,7 +41,20 @@ export type OrderRow = {
   admin_note: string | null;
 };
 
-export type OrderItemRow = { order_id: string; product_id: string; name: string; ref: string | null; category: string | null; qty: number; price: number; cost: number };
+export type OrderItemRow = {
+  order_id: string;
+  product_id: string;
+  name: string;
+  ref: string | null;
+  category: string | null;
+  qty: number;
+  price: number;
+  cost: number;
+  /** Units this line took off the stock count (given back if the order is cancelled). */
+  stock_taken: number;
+  /** Units that were not on the shelf when the order was paid — to bring in from the supplier. */
+  backorder: number;
+};
 
 /** Unit cost in GEL at the time of sale (Vallejo partner price × today's rate, or the owner's cost). */
 function unitCost(p: MarketProduct, customCost: Map<string, number>) {
@@ -142,17 +155,36 @@ export function recordOnlineOrder(input: {
   }
 }
 
+/**
+ * Takes stock for a sold order (sign -1) or gives it back (sign +1, cancel / refund).
+ * Online orders may sell more than is on the shelf ("to order"): the count goes below zero and the
+ * missing units show up in the supplier list until they are received. A store sale hands over what is
+ * physically there, so it never pushes the count below zero.
+ */
+export const orderItems = (orderId: string) => all<OrderItemRow>("SELECT * FROM order_items WHERE order_id = ?", orderId);
+
 function applyStock(orderId: string, sign: -1 | 1) {
-  const items = all<OrderItemRow>("SELECT * FROM order_items WHERE order_id = ?", orderId);
-  const catalog = getCatalog();
+  const order = one<{ channel: string }>("SELECT channel FROM orders WHERE id = ?", orderId);
+  const items = all<OrderItemRow & { rid: number }>("SELECT rowid AS rid, * FROM order_items WHERE order_id = ?", orderId);
   let changed = false;
   for (const it of items) {
-    const p = catalog.byId.get(it.product_id);
-    // Only products whose stock is tracked; hidden ones are tracked too (not in the live catalog) — check the row.
-    const tracked = p ? p.stock !== null : one<{ stock: number | null }>("SELECT stock FROM products WHERE id = ?", it.product_id)?.stock != null;
-    if (!tracked) continue;
-    adjustStock(it.product_id, sign * it.qty, sign < 0 ? "sale" : "cancel", { orderId });
-    changed = true;
+    if (sign < 0) {
+      const cur = one<{ stock: number | null }>("SELECT stock FROM products WHERE id = ?", it.product_id)?.stock ?? 0;
+      const fromShelf = Math.min(it.qty, Math.max(0, cur));
+      const store = order?.channel === "store";
+      const take = store ? fromShelf : it.qty;
+      if (take > 0) {
+        adjustStock(it.product_id, -take, "sale", { orderId });
+        changed = true;
+      }
+      run("UPDATE order_items SET stock_taken = ?, backorder = ? WHERE rowid = ?", take, store ? 0 : it.qty - fromShelf, it.rid);
+    } else {
+      if (it.stock_taken > 0) {
+        adjustStock(it.product_id, it.stock_taken, "cancel", { orderId });
+        changed = true;
+      }
+      run("UPDATE order_items SET stock_taken = 0, backorder = 0 WHERE rowid = ?", it.rid);
+    }
   }
   run("UPDATE orders SET stock_applied = ? WHERE id = ?", sign < 0 ? 1 : 0, orderId);
   return changed;
@@ -273,8 +305,8 @@ export function listOrders(opts: { status?: string; channel?: string; q?: string
     where.push("(o.id LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ? OR o.email LIKE ? OR o.address LIKE ?)");
     params.push(q, q, q, q, q);
   }
-  const sql = `SELECT o.*, (SELECT SUM(qty) FROM order_items WHERE order_id = o.id) AS units FROM orders o WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
-  const rows = all<OrderRow & { units: number }>(sql, ...params, opts.limit ?? 50, opts.offset ?? 0);
+  const sql = `SELECT o.*, (SELECT SUM(qty) FROM order_items WHERE order_id = o.id) AS units, (SELECT SUM(backorder) FROM order_items WHERE order_id = o.id) AS waiting FROM orders o WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
+  const rows = all<OrderRow & { units: number; waiting: number | null }>(sql, ...params, opts.limit ?? 50, opts.offset ?? 0);
   const total = one<{ n: number }>(`SELECT COUNT(*) AS n FROM orders o WHERE ${where.join(" AND ")}`, ...params)?.n ?? 0;
   return { rows, total: Number(total) };
 }

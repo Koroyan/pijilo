@@ -28,6 +28,13 @@ export const market = {
   maxQty: 20,
 
   /**
+   * Products that are not on the shelf can still be ordered ("to order"): the owner brings them in
+   * from the supplier. leadDays = expected delivery time shown to customers. Both are editable in
+   * /admin → Settings; per product the owner can also switch to "only from stock".
+   */
+  preorder: { enabled: true, leadDays: 30 },
+
+  /**
    * Online payment (Flitt). In test mode the public Flitt test merchant is used and no real money moves.
    * For live payments set FLITT_MERCHANT_ID and FLITT_SECRET_KEY (and FLITT_TEST_MODE=false) in the environment.
    */

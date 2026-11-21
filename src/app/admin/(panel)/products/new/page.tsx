@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { categories } from "@/config/market-taxonomy";
 import { findByBarcode } from "@/lib/server/products";
-import { getPricing } from "@/lib/server/settings";
+import { getPreorder, getPricing } from "@/lib/server/settings";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { PageHeader } from "@/components/admin/ui";
 
@@ -15,8 +15,10 @@ export default async function NewProductPage({ searchParams }: { searchParams: P
   // Already in the catalog? Open it instead of creating a duplicate.
   if (barcode) {
     const existing = findByBarcode(barcode);
-    if (existing && existing.barcode === barcode) redirect(`/admin/products/${encodeURIComponent(existing.id)}`);
+    if (existing) redirect(`/admin/products/${encodeURIComponent(existing.id)}`);
   }
+  const clean = (v: string | undefined, max: number) => (v ?? "").trim().slice(0, max) || undefined;
+  const initial = { brand: clean(sp.brand, 60), ref: clean(sp.ref, 40), category: categories.some((c) => c.id === sp.category) ? sp.category : undefined };
 
   return (
     <>
@@ -34,6 +36,8 @@ export default async function NewProductPage({ searchParams }: { searchParams: P
       />
       <ProductForm
         initialBarcode={barcode}
+        initial={initial}
+        shopPreorder={getPreorder()}
         multiplier={getPricing().multiplier}
         categories={[...categories.map((c) => ({ id: c.id, name: c.name.ka })), { id: "other", name: "სხვა" }]}
       />

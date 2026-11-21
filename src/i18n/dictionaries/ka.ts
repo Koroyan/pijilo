@@ -275,8 +275,6 @@ const ka = {
     add: "დამატება",
     added: "დაემატა",
     outOfStock: "ამოიწურა",
-    onlyLeft: "დარჩა მხოლოდ {count}",
-    inStock: "მარაგშია",
     newBadge: "ახალი",
     stockError: "ზოგიერთი პროდუქტი ამოიწურა — კალათა განახლდა.",
     addToCart: "კალათაში დამატება",
