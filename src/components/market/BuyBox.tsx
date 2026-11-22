@@ -15,7 +15,6 @@ export function BuyBox({
   max,
   onShelf = null,
   partialText = "",
-  lead = "",
   locale,
   t,
 }: {
@@ -25,9 +24,8 @@ export function BuyBox({
   max: number;
   /** Units on the shelf for a product that can also be ordered in (null = not needed). */
   onShelf?: number | null;
-  /** "{now} in stock, the other {rest} arrive {lead}." */
+  /** "{now} in stock, the other {rest} by special order." */
   partialText?: string;
-  lead?: string;
   locale: Locale;
   t: { addToCart: string; buyNow: string; added: string; qty: string; decrease: string; increase: string; outOfStock: string };
 }) {
@@ -85,7 +83,7 @@ export function BuyBox({
       {onShelf !== null && onShelf > 0 && qty > onShelf && (
         <p className="nums mt-2.5 flex items-start gap-2 text-[13px] leading-snug text-cocoa">
           <Clock className="mt-px size-4 shrink-0 text-[#f0b44c]" strokeWidth={2} />
-          {fill(partialText, { now: onShelf, rest: qty - onShelf, lead })}
+          {fill(partialText, { now: onShelf, rest: qty - onShelf })}
         </p>
       )}
       <button

@@ -58,7 +58,7 @@ export type Pricing = {
 export type ProductOverride = { price?: number; compareAt?: number; stock?: number; hidden?: 1; barcode?: string; backorder?: 0 | 1 };
 
 /** Selling products that are not in stock: on/off for the whole shop + the expected delivery time. */
-export type PreorderSettings = { enabled: boolean; leadDays: number };
+export type PreorderSettings = { enabled: boolean; /** null = no delivery time is promised (agreed individually). */ leadDays: number | null };
 
 export type CustomProduct = {
   id: string;
@@ -223,7 +223,7 @@ export const onHand = (p: Pick<MarketProduct, "stock">) => Math.max(0, p.stock ?
 /**
  * What the customer sees:
  * "in" = on the shelf (quantity shown), "low" = only a few left,
- * "preorder" = not in stock but can be ordered (arrives in ~leadDays), "out" = sold out.
+ * "preorder" = not in stock but can be ordered (individual order), "out" = sold out.
  */
 export type StockState = "in" | "low" | "preorder" | "out";
 export const LOW_STOCK = 3;

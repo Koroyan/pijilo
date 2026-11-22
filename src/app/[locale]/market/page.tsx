@@ -9,7 +9,7 @@ import { fill, formatPrice } from "@/lib/format";
 import { getCatalog } from "@/lib/server/catalog";
 import { getDelivery } from "@/lib/server/settings";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
-import { leadShort, stockText } from "@/lib/market/stock-text";
+import { stockText } from "@/lib/market/stock-text";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -98,7 +98,7 @@ export default async function MarketPage({ params }: { params: Promise<{ locale:
                 {preorder.enabled && (
                   <li className="nums flex items-center gap-1.5">
                     <Clock className="size-4 text-rose-deep" strokeWidth={1.8} />
-                    {fill(stockText(locale).strip, { lead: leadShort(preorder.leadDays, locale) })}
+                    {stockText(locale, preorder.leadDays).strip}
                   </li>
                 )}
               </ul>

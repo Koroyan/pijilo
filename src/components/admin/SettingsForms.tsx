@@ -116,7 +116,9 @@ export function DeliveryForm({ delivery }: { delivery: { tbilisi: number; region
   );
 }
 
+// 0 = no delivery time is shown ("individual order"; agreed with the customer after the order).
 const LEAD_OPTIONS: [number, string][] = [
+  [0, "ინდივიდუალურად"],
   [7, "1 კვირა"],
   [14, "2 კვირა"],
   [21, "3 კვირა"],
@@ -127,34 +129,35 @@ const LEAD_OPTIONS: [number, string][] = [
 ];
 
 /** Selling products that are not in stock ("to order") + the delivery time customers see. */
-export function StockForm({ preorder, lowStock }: { preorder: { enabled: boolean; leadDays: number }; lowStock: number }) {
+export function StockForm({ preorder, lowStock }: { preorder: { enabled: boolean; leadDays: number | null }; lowStock: number }) {
   const [state, action, pending] = useActionState(saveStockSettingsAction, undefined);
   const [on, setOn] = useState(preorder.enabled);
-  const options = LEAD_OPTIONS.some(([d]) => d === preorder.leadDays) ? LEAD_OPTIONS : [...LEAD_OPTIONS, [preorder.leadDays, `${preorder.leadDays} დღე`] as [number, string]];
+  const current = preorder.leadDays ?? 0;
+  const options = LEAD_OPTIONS.some(([d]) => d === current) ? LEAD_OPTIONS : [...LEAD_OPTIONS, [current, `${current} დღე`] as [number, string]];
   return (
     <form action={action} className="space-y-4">
       <label className="flex items-start gap-3 text-[14px]">
         <input type="checkbox" name="preorder" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-0.5 size-4" />
         <span>
-          <span className="font-semibold">იყიდებოდეს ის, რაც მარაგში არ არის (შეკვეთით)</span>
+          <span className="font-semibold">იყიდებოდეს ის, რაც მარაგში არ არის (ინდივიდუალური შეკვეთით)</span>
           <span className="block text-[12.5px] text-muted">
-            საიტზე ეწერება „მარაგში არ არის — შეკვეთით“ და მიწოდების ვადა. გაყიდულს ნახავ „შესაკვეთში“. გამორთულია = ასეთი პროდუქტი „ამოიწურა“.
+            საიტზე ეწერება „მარაგში არ არის — ინდივიდუალური შეკვეთით“, მომხმარებელი მაინც ყიდულობს და ვადას შეკვეთის შემდეგ შეუთანხმებ. გაყიდულს ნახავ „შესაკვეთში“. გამორთულია = ასეთი პროდუქტი „ამოიწურა“.
           </span>
         </span>
       </label>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="a-label" htmlFor="leadDays">
-            მიწოდება შეკვეთით
+            მიწოდების ვადა საიტზე
           </label>
-          <select id="leadDays" name="leadDays" defaultValue={preorder.leadDays} disabled={!on} className="a-input disabled:opacity-50">
+          <select id="leadDays" name="leadDays" defaultValue={current} disabled={!on} className="a-input disabled:opacity-50">
             {options.map(([d, label]) => (
               <option key={d} value={d}>
                 {label}
               </option>
             ))}
           </select>
-          {!on && <input type="hidden" name="leadDays" value={preorder.leadDays} />}
+          {!on && <input type="hidden" name="leadDays" value={current} />}
         </div>
         <div>
           <label className="a-label" htmlFor="lowStock">

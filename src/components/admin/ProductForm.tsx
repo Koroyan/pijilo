@@ -62,7 +62,7 @@ export function ProductForm({
   categories: Option[];
   multiplier: number;
   /** The shop-wide rule for products that are not in stock (admin → Settings). */
-  shopPreorder: { enabled: boolean; leadDays: number };
+  shopPreorder: { enabled: boolean; leadDays: number | null };
   initialBarcode?: string;
   /** Pre-fill for a new product (e.g. from a Vallejo barcode: brand, code, category). */
   initial?: { brand?: string; ref?: string; category?: string };
@@ -332,8 +332,8 @@ export function ProductForm({
                 როცა მარაგში არ არის
               </label>
               <select id="backorder" name="backorder" defaultValue={product?.backorder === null || product?.backorder === undefined ? "" : String(product.backorder)} className="a-input">
-                <option value="">საერთო წესით ({shopPreorder.enabled ? `შეკვეთით, ${leadText}` : "არ იყიდება"})</option>
-                <option value="1">იყიდება შეკვეთით — მიწოდება {leadText}</option>
+                <option value="">საერთო წესით ({shopPreorder.enabled ? (shopPreorder.leadDays ? `შეკვეთით, ${leadText}` : "ინდივიდუალური შეკვეთით") : "არ იყიდება"})</option>
+                <option value="1">{shopPreorder.leadDays ? `იყიდება შეკვეთით — მიწოდება ${leadText}` : "იყიდება ინდივიდუალური შეკვეთით"}</option>
                 <option value="0">არ იყიდება — „ამოიწურა“</option>
               </select>
             </div>

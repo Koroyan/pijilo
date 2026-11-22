@@ -61,7 +61,7 @@ export function orderMessage(orderId: string, order: PricedOrder, input: Checkou
   const c = input.customer;
   const items = order.lines.map(({ product: p, qty, total }) => {
     const later = toOrderQty(p, qty);
-    const tag = later ? ` ⏳ <i>${later === qty ? "შეკვეთით" : `${later} ც. შეკვეთით`}</i>` : "";
+    const tag = later ? ` ⏳ <i>${later === qty ? "ინდივიდუალური შეკვეთით" : `${later} ც. ინდივიდუალური შეკვეთით`}</i>` : "";
     return `• ${escapeHtml(lines[p.line]?.name.en ?? p.brand)} ${p.ref} ${escapeHtml(p.name)}${p.vol ? ` (${escapeHtml(p.vol)})` : ""} × ${qty} — ${formatPrice(total)}${tag}`;
   });
   return [

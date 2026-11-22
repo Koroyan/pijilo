@@ -157,8 +157,10 @@ The owner's back office — works on a phone and on a computer, in Georgian.
   product code + a check digit (70.950 Black → `8429551709507`); an unknown Vallejo barcode is still recognised and
   the "new product" form is pre-filled with brand, code and category.
 - **Stock and "to order":** the number on a product = units on the shelf. The shop shows "In stock · N" / "Only N
-  left"; a product that is not on the shelf shows "Not in stock — available to order, delivery in about 1 month"
-  and can still be bought (Settings → stock: on/off and the delivery time; per product: "only from stock").
+  left"; a product that is not on the shelf shows "Not in stock — special order" (ka: „ინდივიდუალური შეკვეთით“) and
+  can still be bought — the delivery time is agreed with the customer after the order. Settings → stock: on/off and
+  an optional delivery time shown on the site (default: none); per product: "only from stock". The market has an
+  "All products / In stock" switch (`?stock=1`), shown while at least one product is on the shelf.
   Units sold that way push the count below zero — they appear in **To order** (`/admin/purchase`: grouped by series,
   with Vallejo codes, quantities and € prices, CSV / print) until you scan the delivery in. Orders show which lines
   are still waiting and turn "arrived ✓" once the stock comes in. In-store sales never push stock below zero.

@@ -4,23 +4,23 @@ import { Clock } from "lucide-react";
 import type { Locale } from "@/i18n/config";
 import { fill } from "@/lib/format";
 import { onHand, stockState, toOrderQty, type MarketProduct } from "@/lib/market/catalog";
-import { leadLong, leadShort, stockLabel, stockText } from "@/lib/market/stock-text";
+import { stockLabel, stockText } from "@/lib/market/stock-text";
 import { useCatalog } from "./CatalogContext";
 
 /** Colors that read well on the dark market theme. */
 export const STOCK_GREEN = "#4cc38a";
 export const STOCK_AMBER = "#f0b44c";
 
-/** Availability under a product card: "In stock · 5", "Only 2 left", "To order · ~1 month", "Sold out". */
+/** Availability under a product card: "In stock · 5", "Only 2 left", "Special order", "Sold out". */
 export function StockLine({ product, locale, className = "" }: { product: MarketProduct; locale: Locale; className?: string }) {
   const { preorder } = useCatalog();
   const state = stockState(product);
   const label = stockLabel(state, onHand(product), preorder.leadDays, locale);
   if (state === "preorder") {
     return (
-      <p className={`flex items-center gap-1.5 text-[11.5px] font-medium text-cocoa/80 ${className}`}>
+      <p className={`flex items-start gap-1.5 text-[11.5px] font-medium leading-tight text-cocoa/80 ${className}`}>
         <Clock className="size-3.5 shrink-0" style={{ color: STOCK_AMBER }} strokeWidth={2} />
-        <span className="nums truncate">{label}</span>
+        <span className="nums line-clamp-2">{label}</span>
       </p>
     );
   }
@@ -38,12 +38,11 @@ export function LineAvailability({ product, qty, locale }: { product: MarketProd
   const { preorder } = useCatalog();
   const later = toOrderQty(product, qty);
   if (!later) return null;
-  const t = stockText(locale);
-  const lead = leadShort(preorder.leadDays, locale);
+  const t = stockText(locale, preorder.leadDays);
   return (
     <p className="nums mt-0.5 flex items-center gap-1 text-[11.5px] font-medium text-cocoa/80">
       <Clock className="size-3 shrink-0" style={{ color: STOCK_AMBER }} strokeWidth={2.2} />
-      {later === qty ? fill(t.lineAll, { lead }) : fill(t.linePart, { rest: later, lead })}
+      {later === qty ? t.lineAll : fill(t.linePart, { rest: later })}
     </p>
   );
 }
@@ -55,7 +54,7 @@ export function PreorderNotice({ lines, locale }: { lines: { product: MarketProd
   return (
     <div className="flex gap-2.5 rounded-xl bg-cream p-3.5 text-[13px] leading-relaxed text-cocoa ring-1 ring-white/5">
       <Clock className="mt-0.5 size-4 shrink-0" style={{ color: STOCK_AMBER }} strokeWidth={2} />
-      <p>{fill(stockText(locale).checkoutNote, { lead: leadLong(preorder.leadDays, locale) })}</p>
+      <p>{stockText(locale, preorder.leadDays).checkoutNote}</p>
     </div>
   );
 }

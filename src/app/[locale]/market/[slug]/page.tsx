@@ -9,7 +9,7 @@ import { isLocale, locales, type Locale } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
 import { fill, formatPrice } from "@/lib/format";
 import { isAvailable, maxOrderQty, onHand, salePercent, stockState, type MarketProduct } from "@/lib/market/catalog";
-import { leadLong, stockText } from "@/lib/market/stock-text";
+import { stockText } from "@/lib/market/stock-text";
 import { getCatalog } from "@/lib/server/catalog";
 import { getDelivery } from "@/lib/server/settings";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
@@ -82,8 +82,7 @@ export default async function ProductPage({ params }: Params) {
   const sale = salePercent(p);
   const available = isAvailable(p);
   const state = stockState(p);
-  const st = stockText(locale as Locale);
-  const leadDays = catalog.preorder.leadDays;
+  const st = stockText(locale as Locale, catalog.preorder.leadDays);
   const dict = getDictionary(locale);
   const t = dict.market;
   const line = lines[p.line];
@@ -214,7 +213,7 @@ export default async function ProductPage({ params }: Params) {
                   <Clock className="mt-0.5 size-5 shrink-0 text-[#f0b44c]" strokeWidth={1.9} />
                   <div>
                     <p className="text-[14.5px] font-semibold text-espresso">{st.preorderTitle}</p>
-                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-cocoa">{fill(st.preorderText, { lead: leadLong(leadDays, loc) })}</p>
+                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-cocoa">{st.preorderText}</p>
                   </div>
                 </div>
               ) : state === "out" ? (
@@ -255,7 +254,6 @@ export default async function ProductPage({ params }: Params) {
                   max={maxOrderQty(p)}
                   onShelf={p.preorder ? onHand(p) : null}
                   partialText={st.partial}
-                  lead={leadLong(leadDays, loc)}
                   locale={loc}
                   t={{ addToCart: t.addToCart, buyNow: t.buyNow, added: t.added, qty: t.qty, decrease: dict.cart.decrease, increase: dict.cart.increase, outOfStock: t.outOfStock }}
                 />

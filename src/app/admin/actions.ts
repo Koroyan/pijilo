@@ -432,9 +432,10 @@ export async function saveDeliveryAction(_prev: FormState, form: FormData): Prom
 /** Stock settings: selling products that are not in stock ("to order"), delivery time, low-stock level. */
 export async function saveStockSettingsAction(_prev: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
-  const leadDays = int(form, "leadDays");
-  if (leadDays === null || leadDays < 1 || leadDays > 365) return { error: "მიწოდების ვადა 1–365 დღე უნდა იყოს." };
-  saveSetting("preorder", { enabled: form.get("preorder") === "on", leadDays });
+  // 0 / empty = no delivery time on the site ("individual order").
+  const days = int(form, "leadDays") ?? 0;
+  if (days < 0 || days > 365) return { error: "მიწოდების ვადა 0–365 დღე უნდა იყოს." };
+  saveSetting("preorder", { enabled: form.get("preorder") === "on", leadDays: days || null });
   saveSetting("lowStock", Math.max(0, Math.min(999, int(form, "lowStock") ?? 3)));
   catalogChanged();
   refreshAdmin();

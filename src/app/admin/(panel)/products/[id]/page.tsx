@@ -63,7 +63,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           ) : cover !== null ? (
             <span className="nums text-[12px] text-muted">≈ {cover} დღეს ეყოფა</span>
           ) : (p.stock ?? 0) <= 0 ? (
-            <span className="text-[12px] text-muted">{p.preorder ? "იყიდება შეკვეთით" : "საიტზე „ამოიწურა“"}</span>
+            <span className="text-[12px] text-muted">{p.preorder ? "იყიდება ინდივიდუალური შეკვეთით" : "საიტზე „ამოიწურა“"}</span>
           ) : null}
         </div>
         <div className="a-card p-3">

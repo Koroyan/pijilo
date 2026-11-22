@@ -3,7 +3,8 @@ import type { Localized } from "@/i18n/config";
 /**
  * Legal and customer-information pages (/[locale]/info/<slug>).
  * Plain, honest wording. {tbilisi} and {regions} are replaced with the current delivery fees,
- * {lead} with the delivery time of products sold "to order" (admin → Settings).
+ * {preorderTitle} / {leadPolicy} with the label and delivery-time wording of products sold by individual order
+ * (lib/market/stock-text.ts; depends on admin → Settings).
  * Have a lawyer review these texts before going live.
  */
 export type LegalSlug = "terms" | "privacy" | "returns" | "delivery";
@@ -38,9 +39,9 @@ export const legalPages: Record<LegalSlug, Page> = {
             ru: "Товары маркета отправляем после подтверждения оплаты; точные сроки сообщим при подтверждении заказа.",
           },
           {
-            ka: "მარკეტის პროდუქტები, რომლებიც მონიშნულია „მარაგში არ არის — შეკვეთით“, სპეციალურად შენი შეკვეთისთვის ჩამოგვაქვს. მიწოდების სავარაუდო ვადა მითითებულია პროდუქტის გვერდზე ({lead}). თუ ვადა გაგრძელდება, წინასწარ შეგატყობინებთ.",
-            en: "Market products marked “Not in stock — available to order” are brought in especially for your order. The expected delivery time is shown on the product page ({lead}). If it takes longer, we'll let you know in advance.",
-            ru: "Товары маркета с пометкой «Нет в наличии — под заказ» мы привозим специально под ваш заказ. Ориентировочный срок доставки указан на странице товара ({lead}). Если срок увеличится, мы заранее сообщим.",
+            ka: "მარკეტის პროდუქტები, რომლებიც მონიშნულია „{preorderTitle}“, სპეციალურად შენი შეკვეთისთვის ჩამოგვაქვს. {leadPolicy}",
+            en: "Market products marked “{preorderTitle}” are brought in especially for your order. {leadPolicy}",
+            ru: "Товары маркета с пометкой «{preorderTitle}» мы привозим специально под ваш заказ. {leadPolicy}",
           },
           {
             ka: "პერსონალური ფიგურა მზადდება ინდივიდუალურად — დამზადების ვადას დეტალების შეთანხმებისას გეტყვით.",

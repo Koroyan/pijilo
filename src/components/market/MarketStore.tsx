@@ -9,7 +9,7 @@ import { categories, colorFamilies, departments, lines, type DepartmentId } from
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
 import { isAvailable, onHand, salePercent, type MarketProduct } from "@/lib/market/catalog";
-import { stockText } from "@/lib/market/stock-text";
+import { stockText, type StockText } from "@/lib/market/stock-text";
 import { buildSearchIndex, parseQuery, score, searchFilter } from "@/lib/market/search";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
 import { useCatalog } from "./CatalogContext";
@@ -109,7 +109,8 @@ function writeUrl(f: Filters) {
 }
 
 export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) {
-  const { products } = useCatalog();
+  const { products, preorder } = useCatalog();
+  const st = stockText(locale, preorder.leadDays);
   const [f, setF] = useState<Filters>(EMPTY);
   const [limit, setLimit] = useState<number>(market.pageSize);
   const [sheet, setSheet] = useState(false);
@@ -141,14 +142,14 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
   const maxN = Number(f.max) || Infinity;
 
   const pass = useCallback(
-    (p: MarketProduct, skip?: "cat" | "lines" | "colors" | "finish") => {
+    (p: MarketProduct, skip?: "cat" | "lines" | "colors" | "finish" | "stock") => {
       if (f.dept !== "all" && p.dept !== f.dept) return false;
       if (skip !== "cat" && f.cat && p.category !== f.cat) return false;
       if (skip !== "lines" && f.lines.length && !f.lines.includes(p.line)) return false;
       if (skip !== "colors" && f.colors.length && !(p.family && f.colors.includes(p.family))) return false;
       if (skip !== "finish" && f.finish.length && !(p.range && f.finish.includes(p.range))) return false;
       if (p.price < minN || p.price > maxN) return false;
-      if (f.stock && onHand(p) <= 0) return false;
+      if (skip !== "stock" && f.stock && onHand(p) <= 0) return false;
       if (found && !found(p.id)) return false;
       return true;
     },
@@ -193,7 +194,18 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
     };
   }, [products, pass]);
 
-  const onShelf = useMemo(() => products.filter((p) => onHand(p) > 0).length, [products]);
+  // "All products" / "In stock" switch: counts follow the other filters; hidden while nothing is on the shelf at all.
+  const anyOnShelf = useMemo(() => products.some((p) => onHand(p) > 0), [products]);
+  const avail = useMemo(() => {
+    let all = 0;
+    let inStock = 0;
+    for (const p of products) {
+      if (!pass(p, "stock")) continue;
+      all += 1;
+      if (onHand(p) > 0) inStock += 1;
+    }
+    return { all, inStock };
+  }, [products, pass]);
 
   const deptCounts = useMemo(() => {
     const c = { all: products.length, models: 0, "fine-arts": 0 } as Record<Dept, number>;
@@ -207,7 +219,7 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
   const clearAll = () => update({ cat: null, lines: [], colors: [], finish: [], min: "", max: "", q: "", stock: false });
 
   const filtersPanel = (
-    <FacetPanel f={f} t={t} locale={locale} facet={facet} update={update} />
+    <FacetPanel f={f} t={t} locale={locale} facet={facet} update={update} avail={anyOnShelf ? avail : null} st={st} />
   );
 
   return (
@@ -288,22 +300,11 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
         </aside>
 
         <section aria-live="polite" className="min-w-0">
+          {anyOnShelf && (
+            <AvailabilitySwitch value={f.stock} onChange={(stock) => update({ stock })} counts={avail} st={st} className="mb-3" />
+          )}
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <p className="nums mr-1 text-[13px] text-cocoa/80">{fill(t.results, { count: results.length })}</p>
-            {onShelf > 0 && (
-              <button
-                type="button"
-                aria-pressed={f.stock}
-                onClick={() => update({ stock: !f.stock })}
-                className={`nums inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors ${
-                  f.stock ? "border-transparent bg-espresso text-ivory" : "border-cocoa/15 bg-paper text-espresso hover:border-cocoa/40"
-                }`}
-              >
-                <span className="size-2 rounded-full" style={{ background: STOCK_GREEN }} />
-                {stockText(locale).inStockOnly}
-                <span className={f.stock ? "text-ivory/70" : "text-cocoa/60"}>{onShelf}</span>
-              </button>
-            )}
             <ActiveChips f={f} t={t} locale={locale} update={update} />
             {activeCount > 0 && (
               <button type="button" onClick={clearAll} className="text-[13px] font-semibold text-rose-deep hover:underline">
@@ -316,9 +317,15 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
             <div className="grid place-items-center rounded-3xl border border-dashed border-cocoa/20 py-20 text-center">
               <Search className="size-8 text-cocoa/40" strokeWidth={1.4} />
               <p className="mt-3 text-[15px] font-semibold text-espresso">{t.empty}</p>
-              <button type="button" onClick={clearAll} className="link-quiet mt-1 text-[14px]">
-                {t.clearAll}
-              </button>
+              {f.stock && avail.all > 0 ? (
+                <button type="button" onClick={() => update({ stock: false })} className="link-quiet mt-1 text-[14px]">
+                  {st.allProducts} <span className="nums">· {avail.all}</span>
+                </button>
+              ) : (
+                <button type="button" onClick={clearAll} className="link-quiet mt-1 text-[14px]">
+                  {t.clearAll}
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -595,12 +602,17 @@ function FacetPanel({
   locale,
   facet,
   update,
+  avail,
+  st,
 }: {
   f: Filters;
   t: MarketLabels;
   locale: Locale;
   facet: FacetCounts;
   update: (patch: Partial<Filters>) => void;
+  /** null = nothing on the shelf at all → the group is hidden. */
+  avail: { all: number; inStock: number } | null;
+  st: StockText;
 }) {
   const [allLines, setAllLines] = useState(false);
   const visibleCats = categories.filter((c) => (f.dept === "all" || c.dept === f.dept) && (facet.cats.get(c.id) ?? 0) > 0);
@@ -613,6 +625,23 @@ function FacetPanel({
 
   return (
     <div className="divide-y divide-cocoa/10">
+      {avail && (
+        <Group title={st.availability}>
+          <div role="radiogroup" aria-label={st.availability} className="space-y-0.5">
+            {([false, true] as const).map((stock) => (
+              <RadioRow
+                key={String(stock)}
+                checked={f.stock === stock}
+                onChange={() => update({ stock })}
+                label={stock ? st.inStock : st.allProducts}
+                hint={stock ? st.inStockHint : undefined}
+                count={stock ? avail.inStock : avail.all}
+                dot={stock ? STOCK_GREEN : undefined}
+              />
+            ))}
+          </div>
+        </Group>
+      )}
       <Group title={t.category}>
         <ul className="space-y-0.5">
           {visibleCats.map((c) => {
@@ -739,6 +768,64 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       </summary>
       {children}
     </details>
+  );
+}
+
+function RadioRow({ checked, onChange, label, hint, count, dot }: { checked: boolean; onChange: () => void; label: string; hint?: string; count: number; dot?: string }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-espresso hover:bg-cream">
+      <input type="radio" checked={checked} onChange={onChange} className="peer sr-only" />
+      <span className="grid size-[18px] shrink-0 place-items-center rounded-full border border-cocoa/30 transition-colors peer-checked:border-espresso peer-focus-visible:ring-2 peer-focus-visible:ring-cocoa">
+        {checked && <span className="size-2.5 rounded-full bg-espresso" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 truncate font-medium">
+          {dot && <span className="size-2 shrink-0 rounded-full" style={{ background: dot }} />}
+          {label}
+        </span>
+        {hint && <span className="block truncate text-[12px] text-cocoa/60">{hint}</span>}
+      </span>
+      <span className="nums text-[12px] text-cocoa/50">{count}</span>
+    </label>
+  );
+}
+
+/** Segmented "All products | ● In stock" switch above the product grid. */
+function AvailabilitySwitch({
+  value,
+  onChange,
+  counts,
+  st,
+  className = "",
+}: {
+  value: boolean;
+  onChange: (stock: boolean) => void;
+  counts: { all: number; inStock: number };
+  st: StockText;
+  className?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={st.availability} className={`nums flex w-full rounded-full border border-cocoa/15 bg-paper p-1 sm:inline-flex sm:w-auto ${className}`}>
+      {([false, true] as const).map((stock) => {
+        const on = value === stock;
+        return (
+          <button
+            key={String(stock)}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(stock)}
+            className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors sm:flex-none ${
+              on ? "bg-espresso text-ivory shadow-sm" : "text-espresso/80 hover:text-espresso"
+            }`}
+          >
+            {stock && <span className="size-2 shrink-0 rounded-full" style={{ background: STOCK_GREEN }} />}
+            <span className="truncate">{stock ? st.inStock : st.allProducts}</span>
+            <span className={`text-[12px] font-medium ${on ? "text-ivory/70" : "text-cocoa/55"}`}>{stock ? counts.inStock : counts.all}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

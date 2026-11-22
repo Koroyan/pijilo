@@ -40,7 +40,7 @@ export default async function PurchasePage() {
     <>
       <PageHeader
         title="მომწოდებლისგან შესაკვეთი"
-        subtitle={`პროდუქტები, რომლებიც საიტზე გაიყიდა შეკვეთით (მიწოდება მომხმარებელთან ${leadLabel(lead)}) და ჯერ არ ჩამოსულა.`}
+        subtitle={`პროდუქტები, რომლებიც საიტზე გაიყიდა ინდივიდუალური შეკვეთით${lead ? ` (მიწოდება მომხმარებელთან ${leadLabel(lead)})` : ""} და ჯერ არ ჩამოსულა.`}
         actions={
           list.length ? (
             <>
