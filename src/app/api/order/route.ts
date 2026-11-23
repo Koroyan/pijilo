@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseCart, priceCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
+import { adminLink } from "@/lib/server/notify";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { saveRequest } from "@/lib/server/requests";
 import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
@@ -118,7 +119,9 @@ export async function POST(request: Request) {
     return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
   }
   try {
-    const text = [saved ? `№ <code>${saved}</code>` : null, ...lines].filter(Boolean).join("\n");
+    const text = [saved ? `№ <code>${saved}</code>` : null, ...lines, saved ? adminLink(`/admin/requests/${encodeURIComponent(saved)}`) : null]
+      .filter(Boolean)
+      .join("\n");
     await sendOrderToTelegram(text, photos);
     return NextResponse.json({ ok: true });
   } catch (error) {

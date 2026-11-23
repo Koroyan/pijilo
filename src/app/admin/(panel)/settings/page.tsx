@@ -6,7 +6,8 @@ import { fmtDateTime } from "@/lib/admin/format";
 import { adminCatalog } from "@/lib/server/products";
 import { testOrderCount } from "@/lib/server/sales";
 import { getSettings } from "@/lib/server/settings";
-import { BusinessForm, DeliveryForm, PricingForm, PromoForm, StockForm, TestOrdersForm } from "@/components/admin/SettingsForms";
+import { telegramConfigured } from "@/lib/telegram";
+import { BusinessForm, DeliveryForm, NotifyForm, PricingForm, PromoForm, StockForm, TestOrdersForm } from "@/components/admin/SettingsForms";
 import { Card, PageHeader } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "პარამეტრები" };
@@ -38,6 +39,11 @@ export default async function SettingsPage() {
           <div id="business" className="scroll-mt-24">
             <Card title="კომპანიის რეკვიზიტები">
               <BusinessForm business={s.business} />
+            </Card>
+          </div>
+          <div id="telegram" className="scroll-mt-24">
+            <Card title="Telegram შეტყობინებები">
+              <NotifyForm notify={s.notify} configured={telegramConfigured()} />
             </Card>
           </div>
         </div>

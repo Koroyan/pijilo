@@ -3,10 +3,11 @@ import { market } from "@/config/market";
 import { lines } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
 import { getCatalog } from "@/lib/server/catalog";
-import { markOrderPaid, orderExists, orderItems } from "@/lib/server/sales";
+import { adminLink, notifyOwner, notifyPaymentFailed, orderLines } from "@/lib/server/notify";
+import { markOrderPaid, markOrderUnpaid, orderExists } from "@/lib/server/sales";
 import { getDelivery } from "@/lib/server/settings";
 import { formatPrice } from "@/lib/format";
-import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
+import { escapeHtml, telegramConfigured } from "@/lib/telegram";
 import { onHand, toOrderQty, type MarketProduct } from "./catalog";
 
 export type DeliveryMethod = "tbilisi" | "regions";
@@ -97,17 +98,6 @@ export function requestOrigin(request: Request) {
   return host ? `${proto.split(",")[0]}://${host.split(",")[0]}` : site.url;
 }
 
-/** Lines of a paid order that were not on the shelf (owner has to order them from the supplier). */
-function toBringIn(orderId: string): string[] {
-  try {
-    const later = orderItems(orderId).filter((it) => it.backorder > 0);
-    if (!later.length) return [];
-    return ["", "⏳ <b>მომწოდებლისგან შესაკვეთი:</b>", ...later.map((it) => `• ${escapeHtml(it.ref ?? "")} ${escapeHtml(it.name)} × ${it.backorder}`)];
-  } catch {
-    return [];
-  }
-}
-
 export const isOrderId = (id: string) => /^PJ-[A-Z0-9]{4,16}-[A-Z0-9]{2,6}$/.test(id);
 
 // Telegram "paid" notice is sent once per order, whichever arrives first:
@@ -115,24 +105,35 @@ export const isOrderId = (id: string) => /^PJ-[A-Z0-9]{4,16}-[A-Z0-9]{2,6}$/.tes
 const g = globalThis as unknown as { __pjPaid?: Set<string> };
 const paid = (g.__pjPaid ??= new Set<string>());
 
+/**
+ * Payment received: marks the order paid (once) and sends the owner the whole order — products, customer,
+ * address, what to bring in from the supplier — so it can be packed straight from Telegram.
+ */
 export async function notifyPaidOnce(info: { orderId: string; amount: number; maskedCard?: string; paymentId?: string; test: boolean }) {
   // The order in the database turns "paid" (and takes stock) exactly once.
   const first = markOrderPaid(info.orderId, { amount: info.amount, maskedCard: info.maskedCard, paymentId: info.paymentId });
   const known = orderExists(info.orderId);
   if ((known ? !first : paid.has(info.orderId)) || !telegramConfigured()) return;
   paid.add(info.orderId);
-  const text = [
-    `✅ <b>გადახდილია</b>${info.test ? " · 🧪 სატესტო" : ""}`,
-    `შეკვეთა № <code>${escapeHtml(info.orderId)}</code>`,
-    `თანხა: <b>${info.amount.toFixed(2)} ₾</b>`,
-    info.maskedCard ? `ბარათი: ${escapeHtml(info.maskedCard)}` : null,
-    info.paymentId ? `Flitt payment_id: ${escapeHtml(info.paymentId)}` : null,
-    ...toBringIn(info.orderId),
-  ]
-    .filter(Boolean)
-    .join("\n");
-  await sendOrderToTelegram(text, []).catch((e) => {
-    paid.delete(info.orderId);
-    console.error("[market] telegram:", (e as Error).message);
-  });
+  let details: string[] | null = null;
+  try {
+    details = orderLines(info.orderId);
+  } catch {
+    /* no database: the short version below */
+  }
+  const sent = await notifyOwner("webPaid", [
+    `✅ <b>ახალი გადახდილი შეკვეთა</b> · Vallejo მარკეტი${info.test ? " · 🧪 სატესტო" : ""}`,
+    `№ <code>${escapeHtml(info.orderId)}</code>`,
+    "",
+    ...(details ?? [`თანხა: <b>${info.amount.toFixed(2)} ₾</b>`, info.maskedCard ? `ბარათი: ${escapeHtml(info.maskedCard)}` : null]),
+    "",
+    "📦 მოამზადე და გააგზავნე — გაგზავნის შემდეგ ადმინში მონიშნე „გაგზავნილია“.",
+    adminLink(`/admin/orders/${encodeURIComponent(info.orderId)}`),
+  ]);
+  if (!sent) paid.delete(info.orderId);
+}
+
+/** Market: the payment was declined or expired (once per order) — tell the owner, there's a customer to call back. */
+export async function paymentFailed(orderId: string, test: boolean) {
+  if (markOrderUnpaid(orderId)) await notifyPaymentFailed(orderId, test);
 }

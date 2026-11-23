@@ -109,6 +109,12 @@ The 15% discount for two figurines is ready but **off**. Set `promotion.enabled:
 6. On the server, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to the host's environment variables, then redeploy.
 
 Keep the token private. `.env.local` is already excluded from git.
+
+**What arrives in Telegram** (admin → Settings → Telegram notifications, with a "send a test message" button):
+figurine requests (always, with the photos); Vallejo market — a new order before payment, the **paid order in full**
+(products, customer, address, what to bring in from the supplier), a failed payment (a customer to call back);
+in-store sales from the scanner. On the live https site every message links to the order in the admin panel.
+(`TELEGRAM_API_URL` can point to a self-hosted Bot API server; leave it unset.)
 - Most "Order" buttons on the home page scroll to the builder.
 - **`site.orderUrl`.** The chat the builder opens. It's currently the PIJILO Messenger link (`https://m.me/61588386519975`).
   To send people to the Facebook page instead, set it to the Facebook URL.

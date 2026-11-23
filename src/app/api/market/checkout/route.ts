@@ -1,11 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { isLocale } from "@/i18n/config";
 import { createFlittCheckout, flittConfig } from "@/lib/flitt";
 import { newOrderId, orderMessage, priceOrder, requestOrigin, stockShortage, type CheckoutInput } from "@/lib/market/orders";
 import { countStep } from "@/lib/server/insights";
+import { adminLink, notifyOwner } from "@/lib/server/notify";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { recordOnlineOrder } from "@/lib/server/sales";
-import { sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
 
 export const runtime = "nodejs";
 
@@ -82,11 +82,10 @@ export async function POST(request: Request) {
     });
     countStep("pay");
 
-    if (telegramConfigured()) {
-      await sendOrderToTelegram(orderMessage(orderId, order, input, flitt.test), []).catch((e) =>
-        console.error("[market] telegram:", (e as Error).message),
-      );
-    }
+    // Owner's Telegram: the order as it was placed (the full "paid" message follows after payment).
+    // Sent after the answer, so the customer goes to the payment page without waiting for Telegram.
+    const message = orderMessage(orderId, order, input, flitt.test);
+    after(() => notifyOwner("webNew", [message, adminLink(`/admin/orders/${encodeURIComponent(orderId)}`)]));
 
     return NextResponse.json({ ok: true, url, orderId });
   } catch (error) {

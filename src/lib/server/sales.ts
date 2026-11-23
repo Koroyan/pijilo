@@ -216,12 +216,12 @@ export function markOrderPaid(orderId: string, info: { amount?: number; maskedCa
   }
 }
 
-/** Payment declined / expired: the order stays in the list as cancelled. */
-export function markOrderUnpaid(orderId: string) {
+/** Payment declined / expired: the order stays in the list as cancelled. Returns true the first time. */
+export function markOrderUnpaid(orderId: string): boolean {
   try {
-    run("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'pending'", nowIso(), orderId);
+    return Number(run("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'pending'", nowIso(), orderId).changes) > 0;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 

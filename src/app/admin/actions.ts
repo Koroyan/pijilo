@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { lines as lineTaxonomy } from "@/config/market-taxonomy";
 import { clientIp, endSession, loginFailed, loginLocked, loginSucceeded, passwordMatches, requireAdmin, startSession } from "@/lib/admin/auth";
 import { catalogChanged } from "@/lib/server/catalog";
@@ -25,6 +26,7 @@ import {
 import { REQUEST_STATUSES, updateRequest, type RequestStatus } from "@/lib/server/requests";
 import { deleteTestOrders, ORDER_STATUSES, recordStoreSale, saveOrderNote, setOrderStatus, type OrderStatus } from "@/lib/server/sales";
 import { getSettings, saveSetting } from "@/lib/server/settings";
+import { notifyStoreSale, sendTestMessage } from "@/lib/server/notify";
 import { removeSitePhoto, saveSitePhoto } from "@/lib/server/site-photos";
 import { productImageUrl, saveImage, isImageFile } from "@/lib/server/uploads";
 
@@ -342,6 +344,8 @@ export async function storeSaleAction(input: {
       phone: String(input.phone ?? "").slice(0, 30),
     });
     refreshAdmin();
+    // Owner's Telegram (Settings → Telegram can switch it off) — after the answer, so the till never waits.
+    after(() => notifyStoreSale(id));
     return { ok: true, id };
   } catch {
     return { ok: false, error: "გაყიდვა ვერ შეინახა." };
@@ -524,6 +528,22 @@ export async function removeSitePhotoAction(_prev: FormState, form: FormData): P
   refreshSite();
   refreshAdmin();
   return { ok: true, message: "ფოტო წაიშალა" };
+}
+
+/** Which orders are sent to Telegram. */
+export async function saveNotifyAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const on = (k: string) => form.get(k) === "on";
+  saveSetting("notify", { webNew: on("webNew"), webPaid: on("webPaid"), webFailed: on("webFailed"), store: on("store") });
+  refreshAdmin();
+  return { ok: true, message: "შენახულია ✓" };
+}
+
+/** Sends a test message, so the owner sees at once whether Telegram works. */
+export async function testTelegramAction(_prev: FormState, _form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const res = await sendTestMessage();
+  return res.ok ? { ok: true, message: "გაიგზავნა ✓ — შეამოწმე Telegram." } : { error: `ვერ გაიგზავნა: ${res.error}` };
 }
 
 /** Before going live: removes orders paid with the Flitt test merchant (stock they took comes back). */

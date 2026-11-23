@@ -7,6 +7,18 @@ import { one, run } from "./db";
 /** Business details shown on the legal pages and in the footer (card payment providers require them). */
 export type Business = { companyName: string; idCode: string; address: string; email: string; phone: string };
 
+/** Which events are sent to the owner's Telegram (figurine requests always are). */
+export type NotifySettings = {
+  /** Market: a new order, before payment. */
+  webNew: boolean;
+  /** Market: payment received — the full order. */
+  webPaid: boolean;
+  /** Market: payment declined / expired — a customer to call back. */
+  webFailed: boolean;
+  /** In-store sale from the scanner. */
+  store: boolean;
+};
+
 /** Owner-editable settings (admin → Settings). Defaults come from src/config. */
 export type StoreSettings = {
   pricing: Pricing & { rateDate: string };
@@ -20,6 +32,7 @@ export type StoreSettings = {
   photos: Record<string, string>;
   /** When the owner last downloaded a database backup (ISO time). */
   backupAt: string | null;
+  notify: NotifySettings;
 };
 
 const defaults: StoreSettings = {
@@ -36,6 +49,7 @@ const defaults: StoreSettings = {
   },
   photos: {},
   backupAt: null,
+  notify: { webNew: true, webPaid: true, webFailed: true, store: true },
 };
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -62,6 +76,7 @@ export function getSettings(): StoreSettings {
     business: read("business"),
     photos: read("photos"),
     backupAt: read("backupAt"),
+    notify: read("notify"),
   };
 }
 
@@ -70,6 +85,7 @@ export const getDelivery = () => read("delivery");
 export const getPreorder = () => read("preorder");
 export const getBusiness = () => read("business");
 export const getSitePhotos = () => read("photos");
+export const getNotify = () => read("notify");
 
 export function saveSetting<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
   run(

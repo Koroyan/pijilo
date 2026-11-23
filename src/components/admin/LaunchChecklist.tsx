@@ -46,7 +46,9 @@ export function LaunchChecklist() {
     {
       ok: telegramConfigured(),
       title: "შეტყობინებები Telegram-ში",
-      text: "ახალი შეკვეთა მაშინვე მოგივა ტელეფონზე (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID).",
+      text: "ყველა შეკვეთა მაშინვე მოგივა ტელეფონზე (სერვერზე TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID).",
+      href: "/admin/settings#telegram",
+      cta: "პარამეტრები",
     },
     {
       ok: site.url.startsWith("https://"),

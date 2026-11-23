@@ -8,8 +8,10 @@ import {
   promotionAction,
   saveBusinessAction,
   saveDeliveryAction,
+  saveNotifyAction,
   savePricingAction,
   saveStockSettingsAction,
+  testTelegramAction,
   type FormState,
 } from "@/app/admin/actions";
 
@@ -291,6 +293,51 @@ export function BusinessForm({ business }: { business: Business }) {
         შენახვა
       </button>
     </form>
+  );
+}
+
+type Notify = { webNew: boolean; webPaid: boolean; webFailed: boolean; store: boolean };
+
+/** Which orders reach the owner's Telegram + a test message. */
+export function NotifyForm({ notify, configured }: { notify: Notify; configured: boolean }) {
+  const [state, action, pending] = useActionState(saveNotifyAction, undefined);
+  const [testState, testAction, testing] = useActionState(testTelegramAction, undefined);
+  const row = (name: keyof Notify | null, title: string, text: string) => (
+    <label key={title} className={`flex items-start gap-3 text-[14px] ${name ? "cursor-pointer" : ""}`}>
+      <input type="checkbox" name={name ?? undefined} defaultChecked={name ? notify[name] : true} disabled={!name} className="mt-0.5 size-4" />
+      <span>
+        <span className="font-semibold">{title}</span>
+        <span className="block text-[12.5px] text-muted">{text}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="space-y-4">
+      {!configured && (
+        <p className="rounded-xl bg-sun/15 px-3 py-2 text-[13px] text-[#7a5200]">
+          Telegram ჯერ არ არის დაყენებული: სერვერზე საჭიროა <code>TELEGRAM_BOT_TOKEN</code> და <code>TELEGRAM_CHAT_ID</code>.
+        </p>
+      )}
+      <form action={action} className="space-y-3">
+        {row(null, "ფიგურის ახალი შეკვეთა", "ყოველთვის — ფოტოებით, სახელით და ტელეფონით.")}
+        {row("webNew", "Vallejo მარკეტი: ახალი შეკვეთა", "როცა მყიდველი გადახდის გვერდზე გადადის (ჯერ არ გადაუხდია).")}
+        {row("webPaid", "Vallejo მარკეტი: გადახდილი შეკვეთა", "სრული ინფორმაცია: პროდუქტები, მყიდველი, მისამართი, რა ჩამოიტანო მომწოდებლისგან.")}
+        {row("webFailed", "Vallejo მარკეტი: გადახდა ვერ შედგა", "მყიდველი, რომელსაც შეგიძლია დაურეკო და დაეხმარო.")}
+        {row("store", "მაღაზიაში გაყიდვა (სკანერი)", "ყოველი გაყიდვა — პროდუქტები, თანხა, გადახდის ხერხი.")}
+        <Msg state={state} />
+        <button type="submit" disabled={pending} className="a-btn-primary">
+          {pending && <Loader2 className="size-4 animate-spin" />}
+          შენახვა
+        </button>
+      </form>
+      <form action={testAction} className="space-y-2 border-t border-line pt-4">
+        <Msg state={testState} />
+        <button type="submit" disabled={testing || !configured} className="a-btn-ghost">
+          {testing && <Loader2 className="size-4 animate-spin" />}
+          სატესტო შეტყობინების გაგზავნა
+        </button>
+      </form>
+    </div>
   );
 }
 
