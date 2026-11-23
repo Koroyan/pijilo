@@ -136,6 +136,16 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         </div>
       ) : (
         <>
+          {totals.views === 0 && searches === 0 && (
+            <div className="mb-3 flex gap-3 rounded-2xl bg-brand-soft/70 p-4 text-[13.5px] leading-relaxed text-ink ring-1 ring-brand/20">
+              <Eye className="mt-0.5 size-5 shrink-0 text-brand" />
+              <p>
+                <b>ნახვები და ძიებები ჯერ არ არის.</b> ითვლება მხოლოდ მყიდველების მოქმედება — შენი დათვალიერება, როცა ამ ბრაუზერში ადმინში ხარ შესული,
+                არ ითვლება (რომ სტატისტიკა არ გააფუჭოს). შესამოწმებლად გახსენი მარკეტი <b>ინკოგნიტო ფანჯარაში</b> (Ctrl+Shift+N) ან ტელეფონზე, ნახე
+                რამდენიმე პროდუქტი, მოძებნე რამე, დაამატე კალათაში — და ეს გვერდი განაახლე. გაყიდვები (✓) შეკვეთებიდან ითვლება, ამიტომ ისინი უკვე ჩანს.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
             <Stat tone="brand" icon={<Eye className="size-4" />} label="პროდუქტის ნახვა" value={num(totals.views)} hint={`${num(rows.filter((r) => r.views).length)} სხვადასხვა პროდუქტი`} />
             <Stat icon={<ShoppingCart className="size-4" />} label="კალათაში დამატება" value={num(totals.carts)} hint={`${pct(funnel.cart, funnel.product)} ნახვიდან`} />
