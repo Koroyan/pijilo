@@ -23,8 +23,9 @@ import {
   type WaitingOrder,
 } from "@/lib/server/products";
 import { REQUEST_STATUSES, updateRequest, type RequestStatus } from "@/lib/server/requests";
-import { ORDER_STATUSES, recordStoreSale, saveOrderNote, setOrderStatus, type OrderStatus } from "@/lib/server/sales";
+import { deleteTestOrders, ORDER_STATUSES, recordStoreSale, saveOrderNote, setOrderStatus, type OrderStatus } from "@/lib/server/sales";
 import { getSettings, saveSetting } from "@/lib/server/settings";
+import { removeSitePhoto, saveSitePhoto } from "@/lib/server/site-photos";
 import { productImageUrl, saveImage, isImageFile } from "@/lib/server/uploads";
 
 // ───────────────────────────── helpers ─────────────────────────────
@@ -60,7 +61,7 @@ export type FormState = { ok?: boolean; error?: string; message?: string; id?: s
 
 export async function loginAction(_prev: FormState, form: FormData): Promise<FormState> {
   const ip = await clientIp();
-  if (loginLocked(ip)) return { error: "ძალიან ბევრი მცდელობა. სცადე 10 წუთში." };
+  if (loginLocked(ip)) return { error: "ძალიან ბევრი არასწორი მცდელობა. სცადე 15 წუთში." };
   const password = String(form.get("password") ?? "");
   if (!passwordMatches(password)) {
     loginFailed(ip);
@@ -473,4 +474,62 @@ export async function promotionAction(_prev: FormState, form: FormData): Promise
   catalogChanged();
   refreshAdmin();
   return { ok: true, message: `−${percent}% ჩაირთო ${list.length} პროდუქტზე ✓` };
+}
+
+/** Refreshes every public page (business details and photos appear on all of them). */
+function refreshSite() {
+  try {
+    revalidatePath("/[locale]", "layout");
+  } catch {
+    /* next request refreshes within a minute anyway (revalidate = 60) */
+  }
+}
+
+/** Business details for the legal pages and the footer. */
+export async function saveBusinessAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const email = str(form, "email", 120);
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) return { error: "ელფოსტა არასწორია." };
+  saveSetting("business", {
+    companyName: str(form, "companyName", 120),
+    idCode: str(form, "idCode", 40),
+    address: str(form, "address", 200),
+    email,
+    phone: str(form, "phone", 40),
+  });
+  refreshSite();
+  refreshAdmin();
+  return { ok: true, message: "რეკვიზიტები შენახულია და საიტზე გამოჩნდა ✓" };
+}
+
+/** Site photos (hero, gallery…): upload a photo for a slot. */
+export async function uploadSitePhotoAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const key = str(form, "key", 200);
+  const file = form.get("file");
+  if (!isImageFile(file)) return { error: "აირჩიე ფოტო (JPG, PNG, WEBP, HEIC — 10 MB-მდე)." };
+  try {
+    await saveSitePhoto(key, file);
+  } catch (error) {
+    return { error: (error as Error).message === "unknown_slot" ? "ფოტოს ადგილი ვერ მოიძებნა." : "ფოტო ვერ დამუშავდა — სცადე სხვა ფაილი." };
+  }
+  refreshSite();
+  refreshAdmin();
+  return { ok: true, message: "ფოტო საიტზეა ✓" };
+}
+
+export async function removeSitePhotoAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  await removeSitePhoto(str(form, "key", 200));
+  refreshSite();
+  refreshAdmin();
+  return { ok: true, message: "ფოტო წაიშალა" };
+}
+
+/** Before going live: removes orders paid with the Flitt test merchant (stock they took comes back). */
+export async function deleteTestOrdersAction(_prev: FormState, _form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const n = deleteTestOrders();
+  refreshAdmin();
+  return { ok: true, message: n ? `წაიშალა ${n} სატესტო შეკვეთა ✓` : "სატესტო შეკვეთები არ არის." };
 }

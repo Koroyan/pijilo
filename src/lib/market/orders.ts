@@ -85,8 +85,12 @@ export function orderMessage(orderId: string, order: PricedOrder, input: Checkou
     .join("\n");
 }
 
-/** Public origin of the current request (works behind ngrok / Vercel proxies). */
+/**
+ * Public origin for links Flitt calls back: the configured site address in production (NEXT_PUBLIC_SITE_URL),
+ * otherwise the address this request came in on (local network, ngrok tunnels while testing).
+ */
 export function requestOrigin(request: Request) {
+  if (process.env.NEXT_PUBLIC_SITE_URL && !/\/\/(localhost|127\.|192\.168\.|10\.)/.test(site.url)) return site.url;
   const h = request.headers;
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? (host?.startsWith("localhost") || host?.match(/^\d+\.\d+\.\d+\.\d+/) ? "http" : "https");

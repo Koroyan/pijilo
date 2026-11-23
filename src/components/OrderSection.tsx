@@ -1,7 +1,6 @@
 import type { Dictionary } from "@/i18n";
 import type { Locale } from "@/i18n/config";
 import { productImages } from "@/lib/images";
-import { telegramConfigured } from "@/lib/telegram";
 import { Accent } from "./Accent";
 import { OrderBuilder } from "./OrderBuilder";
 import { SectionHeading } from "./SectionHeading";
@@ -34,7 +33,9 @@ export function OrderSection({
           <OrderBuilder
             logo={logo}
             locale={locale}
-            direct={telegramConfigured()}
+            // Orders are always kept in the admin panel (→ Figurine requests), Telegram is an extra
+            // notification: the form sends directly whether or not Telegram is set up.
+            direct
             heading={
               standalone ? (
                 // The order page: just the page title, the form explains itself.

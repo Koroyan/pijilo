@@ -131,6 +131,33 @@ const MIGRATIONS: string[] = [
     ), 0)
     WHERE order_id IN (SELECT id FROM orders WHERE stock_applied = 1);
   `,
+  // 3 — anonymous demand statistics (admin → Analytics): daily counters only, no visitor data.
+  //   product_daily: product page opens and add-to-cart (units) per product per day (Tbilisi date);
+  //   search_daily:  what visitors searched in the market, and how often nothing was found;
+  //   funnel_daily:  market → product → cart → checkout page → payment started.
+  `
+  CREATE TABLE IF NOT EXISTS product_daily (
+    day        TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    views      INTEGER NOT NULL DEFAULT 0,
+    carts      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, product_id)
+  );
+  CREATE TABLE IF NOT EXISTS search_daily (
+    day     TEXT NOT NULL,
+    term    TEXT NOT NULL,
+    count   INTEGER NOT NULL DEFAULT 0,
+    zero    INTEGER NOT NULL DEFAULT 0,
+    results INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, term)
+  );
+  CREATE TABLE IF NOT EXISTS funnel_daily (
+    day   TEXT NOT NULL,
+    step  TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, step)
+  );
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

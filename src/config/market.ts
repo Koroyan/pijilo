@@ -37,10 +37,19 @@ export const market = {
 
   /**
    * Online payment (Flitt). In test mode the public Flitt test merchant is used and no real money moves.
-   * For live payments set FLITT_MERCHANT_ID and FLITT_SECRET_KEY (and FLITT_TEST_MODE=false) in the environment.
+   * Live payments start as soon as FLITT_MERCHANT_ID and FLITT_SECRET_KEY are set in the environment.
+   * FLITT_TEST_MODE: empty = automatic (test until both keys are set), "true" = always test,
+   * "false" = always live (without keys the checkout then refuses instead of silently taking test payments).
    */
   payment: {
     provider: "flitt",
-    testMode: process.env.FLITT_TEST_MODE !== "false",
+    testMode: paymentTestMode(),
   },
 } as const;
+
+function paymentTestMode() {
+  const flag = (process.env.FLITT_TEST_MODE ?? "").trim().toLowerCase();
+  if (flag === "true") return true;
+  if (flag === "false") return false;
+  return !(process.env.FLITT_MERCHANT_ID && process.env.FLITT_SECRET_KEY);
+}

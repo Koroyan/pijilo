@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { ipFrom } from "@/lib/server/rate-limit";
 import { ADMIN_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
 
 /** The admin panel is off until ADMIN_PASSWORD (8+ characters) is set in the environment. */
@@ -48,28 +49,36 @@ export async function endSession() {
   (await cookies()).delete(ADMIN_COOKIE);
 }
 
-// ── brute-force protection: 5 wrong passwords → 10 minutes locked (per IP) ──
-const g = globalThis as unknown as { __pjLogin?: Map<string, { fails: number; until: number }> };
+// ── brute-force protection ──
+// 5 wrong passwords → that address is locked for 10 minutes. Because an address can be faked or rotated,
+// there is also a limit for everyone together: 40 wrong passwords within 15 minutes → sign-in pauses 15 minutes.
+const g = globalThis as unknown as { __pjLogin?: Map<string, { fails: number; until: number }>; __pjLoginAll?: { fails: number[]; until: number } };
 const attempts = (g.__pjLogin ??= new Map());
+const everyone = (g.__pjLoginAll ??= { fails: [], until: 0 });
 
 export async function clientIp() {
-  const h = await headers();
-  return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "local").trim();
+  return ipFrom(await headers());
 }
 
 export function loginLocked(ip: string) {
   const a = attempts.get(ip);
-  return Boolean(a && a.until > Date.now());
+  return Boolean((a && a.until > Date.now()) || everyone.until > Date.now());
 }
 
 export function loginFailed(ip: string) {
+  const now = Date.now();
   const a = attempts.get(ip) ?? { fails: 0, until: 0 };
   a.fails += 1;
   if (a.fails >= 5) {
-    a.until = Date.now() + 10 * 60_000;
+    a.until = now + 10 * 60_000;
     a.fails = 0;
   }
   attempts.set(ip, a);
+  everyone.fails = [...everyone.fails.filter((t) => now - t < 15 * 60_000), now];
+  if (everyone.fails.length >= 40) {
+    everyone.until = now + 15 * 60_000;
+    everyone.fails = [];
+  }
 }
 
 export const loginSucceeded = (ip: string) => attempts.delete(ip);

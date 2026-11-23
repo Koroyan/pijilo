@@ -2,10 +2,11 @@
 
 import { ChevronDown, Loader2, Lock, ShoppingBag, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
 import { maxOrderQty } from "@/lib/market/catalog";
+import { track } from "@/lib/market/track";
 import { useMarketCart } from "./MarketCart";
 import { Stepper } from "./MarketCartDrawer";
 import { ProductVisual } from "./ProductVisual";
@@ -66,6 +67,9 @@ export function CheckoutForm({
 
   const shipping = fees[delivery];
   const total = subtotal + shipping;
+
+  // Anonymous statistics for the owner: someone reached the checkout (lib/market/track.ts).
+  useEffect(() => track({ e: "page", p: "checkout" }), []);
 
   const set = (k: keyof typeof values) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [k]: e.target.value }));

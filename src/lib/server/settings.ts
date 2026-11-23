@@ -4,6 +4,9 @@ import { site } from "@/config/site";
 import { defaultPreorder, defaultPricing, type PreorderSettings, type Pricing } from "@/lib/market/catalog";
 import { one, run } from "./db";
 
+/** Business details shown on the legal pages and in the footer (card payment providers require them). */
+export type Business = { companyName: string; idCode: string; address: string; email: string; phone: string };
+
 /** Owner-editable settings (admin → Settings). Defaults come from src/config. */
 export type StoreSettings = {
   pricing: Pricing & { rateDate: string };
@@ -12,6 +15,11 @@ export type StoreSettings = {
   lowStock: number;
   /** Selling products that are not in stock (brought in from the supplier) + the delivery time shown. */
   preorder: PreorderSettings;
+  business: Business;
+  /** Site photos uploaded in admin: photo slot (its path in /public, see config/images.ts) → file under uploads/. */
+  photos: Record<string, string>;
+  /** When the owner last downloaded a database backup (ISO time). */
+  backupAt: string | null;
 };
 
 const defaults: StoreSettings = {
@@ -19,26 +27,49 @@ const defaults: StoreSettings = {
   delivery: { tbilisi: site.delivery.tbilisi, regions: site.delivery.regions },
   lowStock: 3,
   preorder: defaultPreorder,
+  business: {
+    companyName: site.legal.companyName ?? "",
+    idCode: site.legal.idCode ?? "",
+    address: site.legal.address ?? "",
+    email: site.legal.email ?? "",
+    phone: site.legal.phone ?? "",
+  },
+  photos: {},
+  backupAt: null,
 };
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function read<K extends keyof StoreSettings>(key: K): StoreSettings[K] {
   try {
     const row = one<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
     if (!row) return defaults[key];
     const value = JSON.parse(row.value);
-    return typeof defaults[key] === "object" ? { ...(defaults[key] as object), ...value } : value;
+    const fallback: unknown = defaults[key];
+    if (isPlainObject(fallback)) return (isPlainObject(value) ? { ...fallback, ...value } : fallback) as StoreSettings[K];
+    return value as StoreSettings[K];
   } catch {
     return defaults[key];
   }
 }
 
 export function getSettings(): StoreSettings {
-  return { pricing: read("pricing"), delivery: read("delivery"), lowStock: read("lowStock"), preorder: read("preorder") };
+  return {
+    pricing: read("pricing"),
+    delivery: read("delivery"),
+    lowStock: read("lowStock"),
+    preorder: read("preorder"),
+    business: read("business"),
+    photos: read("photos"),
+    backupAt: read("backupAt"),
+  };
 }
 
 export const getPricing = () => read("pricing");
 export const getDelivery = () => read("delivery");
 export const getPreorder = () => read("preorder");
+export const getBusiness = () => read("business");
+export const getSitePhotos = () => read("photos");
 
 export function saveSetting<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
   run(

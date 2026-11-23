@@ -78,9 +78,9 @@ The 15% discount for two figurines is ready but **off**. Set `promotion.enabled:
   the EUR rate (one click fetches the National Bank rate) and single prices in the **admin panel** (`/admin`);
   `src/config/market.ts` only holds the starting values. Prices are always re-checked on the server.
 - **Official partner badge:** `officialPartner: true` in the same file.
-- **Payments (Flitt):** test mode by default. Live: set `FLITT_MERCHANT_ID`, `FLITT_SECRET_KEY`,
-  `FLITT_TEST_MODE=false` (see `.env.example`). Flitt calls `/api/market/flitt-callback`; every new order and
-  every confirmed payment is sent to your Telegram.
+- **Payments (Flitt):** test mode while no keys are set. Live: set `FLITT_MERCHANT_ID` and `FLITT_SECRET_KEY`
+  (see `.env.example`; `FLITT_TEST_MODE` stays empty). Flitt calls `/api/market/flitt-callback` (signature-checked);
+  every new order and every confirmed payment is sent to your Telegram.
 
 ### Ordering
 - **Order builder.** It's on the home page (`#order`) and on its own page at **`/ka/order`** (also `/en/order`, `/ru/order`).
@@ -95,9 +95,10 @@ The 15% discount for two figurines is ready but **off**. Set `promotion.enabled:
   - delivery address (optional);
   - where to contact them: WhatsApp, Telegram or Messenger, plus their Facebook name if they pick Messenger;
   - extra wishes (optional).
-- **Delivery.** "Send order" delivers everything — the details plus the photos as an album — straight to your Telegram. Nothing is stored on the site.
+- **Delivery.** "Send order" saves the request with its photos in the admin panel (**Figurine requests**) and
+  sends everything — the details plus the photos as an album — to your Telegram.
   If the customer chose WhatsApp or Telegram, the order includes a one-tap link to message them back.
-- **Before Telegram is set up**, the form shows a Messenger button instead, so no button pretends to send.
+- **If sending fails**, the form offers a Messenger link, so the customer is never stuck.
 
 #### Connecting Telegram (about 2 minutes)
 1. In Telegram, open **@BotFather**, send `/newbot`, and pick a name, e.g. "PIJILO Orders".
@@ -105,7 +106,7 @@ The 15% discount for two figurines is ready but **off**. Set `promotion.enabled:
 3. Open your new bot in Telegram and press **Start**, or send "hi".
 4. Run `npm run telegram:setup`. It saves your chat ID to `.env.local` and sends you a test message.
 5. Restart the site (`npm run dev`, or `npm run build && npm start`).
-6. On Vercel, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` under **Settings → Environment Variables**, then redeploy.
+6. On the server, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to the host's environment variables, then redeploy.
 
 Keep the token private. `.env.local` is already excluded from git.
 - Most "Order" buttons on the home page scroll to the builder.
@@ -166,22 +167,42 @@ The owner's back office — works on a phone and on a computer, in Georgian.
   are still waiting and turn "arrived ✓" once the stock comes in. In-store sales never push stock below zero.
 - **Statistics:** 7 / 30 / 90 / 365 days, by category, channel and payment, best sellers with profit, stock value at
   cost and at retail, slow movers. **Customers:** who buys and how much. CSV exports open in Excel.
+- **Analytics** (`/admin/insights`): what visitors open, add to the cart, search for and buy in the market — the most
+  wanted products (sortable by demand / views / cart / sales), demand by colour, series and category, the shopper's
+  path (market → product → cart → checkout → paid), top search words and searches that found nothing, and
+  **"what to order from Vallejo"** with a suggested quantity (CSV). Counted anonymously: daily totals only, no
+  cookies, no IP addresses; repeat views within 30 minutes, bots, "Do Not Track" browsers and the signed-in owner
+  are not counted (`/api/t`, `src/lib/server/insights.ts`).
+- **Site photos** (`/admin/photos`): upload real photos for every place on the site (hero, gallery, photo → figurine,
+  gift section, steps, shop cards) from a phone — they are resized to WebP and appear at once in all languages.
+  An uploaded photo wins over a file in `public/images`.
 - **Settings:** price formula and EUR rate, delivery fees, stock rules ("to order" on/off, delivery time, low-stock
-  level), a sale (−X%) on a whole range or category, database backup download.
+  level), **business details** (shown on the legal pages and in the footer), a sale (−X%) on a whole range or
+  category, **backup** (one ZIP: database + product and site photos), and clearing **test orders** before launch.
+- **Dashboard → "Ready to go live?"**: a checklist (photos, business details, live payments, Telegram, https address,
+  strong password, recent backup, no test orders) that disappears once everything is done.
 
 **Data:** everything the admin panel stores lives in one SQLite file, `data/pijilo.db`, plus uploaded photos in
-`data/uploads/` (folder set by `DATA_DIR`). It is not in git — download a backup from Settings regularly.
+`data/uploads/` (folder set by `DATA_DIR`). It is not in git — download a backup from Settings regularly
+(to restore: unzip it into the `DATA_DIR` folder while the site is stopped).
 Without a database the shop still works on the plain catalog.
+
+**Safety:** admin sign-in is locked after 5 wrong passwords per address (and after 40 wrong passwords overall in
+15 minutes); the public forms are rate-limited; payment callbacks are signature-checked; customers' photos are only
+visible inside the admin panel; every page is sent with basic security headers (`next.config.ts`).
 
 ## Legal pages
 
 `/ka/info/delivery`, `/returns`, `/terms`, `/privacy` (all languages) — linked in the footer and at checkout, as card
 payment providers require. Texts: `src/content/legal.ts`. Fill in the business details (registered name, ID code,
-address, email, phone) in `src/config/site.ts → legal`; empty values are hidden. Have a lawyer review the texts.
+address, email, phone) in the admin panel → **Settings → Business details** (starting values: `site.ts → legal`);
+empty values are hidden. Have a lawyer review the texts.
 
 ## Photos
 
-Each photo slot has a fixed file path. **Drop a photo at that path and it appears automatically** (restart `npm run dev` or redeploy).
+**Easiest: admin panel → Site photos** — upload from a phone, it appears at once (no redeploy).
+
+Alternatively each photo slot has a fixed file path. **Drop a photo at that path and it appears automatically** (restart `npm run dev` or redeploy).
 `.jpg`, `.jpeg`, `.png`, `.webp` and `.avif` all work, whatever extension the config shows.
 Until a file exists, the site shows a drawn figurine; during `npm run dev` it is also labelled with the exact path it expects (visitors never see the path).
 
@@ -223,14 +244,19 @@ a small VPS (e.g. Hetzner, DigitalOcean), or Railway / Render / Fly.io with a mo
 without a disk (plain Vercel) would lose orders and stock — don't use it for this site.
 
 1. Push the repository to GitHub and connect it to the host (Node 22+; build `npm run build`, start `npm start`).
+   A `Dockerfile` is included for hosts that build containers (Railway, Render, Fly.io, any VPS with Docker).
 2. Mount a persistent volume and set `DATA_DIR` to it (e.g. `/data`).
-3. Environment variables (see `.env.example`): `NEXT_PUBLIC_SITE_URL` (e.g. `https://pijilo.ge`), `ADMIN_PASSWORD`
-   (a new, long one), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and for real payments `FLITT_MERCHANT_ID`,
-   `FLITT_SECRET_KEY`, `FLITT_TEST_MODE=false`.
+3. Environment variables (see `.env.example`): `NEXT_PUBLIC_SITE_URL` (e.g. `https://pijilo.ge` — also needed at
+   build time), `ADMIN_PASSWORD` (a new one, 12+ characters), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and for real
+   payments `FLITT_MERCHANT_ID` and `FLITT_SECRET_KEY`.
 4. Attach the domain with HTTPS (needed for card payments and the phone-camera scanner).
+5. Copy your local `data/` folder to the volume (or upload a backup ZIP's contents) to keep orders, stock and photos.
 
-**Before launch:** business details in `site.ts → legal`, a new `ADMIN_PASSWORD`, live Flitt keys, real product
-photos, then place one real test order end to end. A plain static export is not supported (`src/proxy.ts`).
+Pages are prerendered and refresh themselves: at once after an admin change, and within a minute after a deploy.
+
+**Before launch** the admin dashboard shows a checklist: real photos (admin → Site photos), business details
+(admin → Settings), live Flitt keys, Telegram, https address, a strong password, a backup, no test orders.
+Then place one real order end to end. A plain static export is not supported (`src/proxy.ts`).
 
 ## Languages
 

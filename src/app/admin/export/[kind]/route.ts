@@ -1,11 +1,14 @@
-import { readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { categories, lines } from "@/config/market-taxonomy";
 import { isAdmin } from "@/lib/admin/auth";
 import { CHANNEL_LABEL, ORDER_STATUS_LABEL, paymentLabel } from "@/lib/admin/format";
-import { all, dataDir, db } from "@/lib/server/db";
+import { all, dataDir, db, uploadsDir } from "@/lib/server/db";
 import { adminCatalog, purchaseList } from "@/lib/server/products";
+import { demandScore, productInterest, salesByProduct, suggestedQty } from "@/lib/server/insights";
 import { customers, type OrderRow } from "@/lib/server/sales";
+import { saveSetting } from "@/lib/server/settings";
+import { zip } from "@/lib/server/zip";
 
 export const runtime = "nodejs";
 
@@ -126,15 +129,59 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
     );
   }
 
+  if (kind === "demand") {
+    // Analytics → "what to order from Vallejo": demand signals + suggested quantity, best first.
+    const daysParam = Number(new URL(_request.url).searchParams.get("days"));
+    const days = [7, 30, 90, 365].includes(daysParam) ? daysParam : 30;
+    const interest = productInterest(days);
+    const sales = salesByProduct(days);
+    const rows = adminCatalog()
+      .map((p) => {
+        const s = { views: interest.get(p.id)?.views ?? 0, carts: interest.get(p.id)?.carts ?? 0, sold: sales.get(p.id)?.units ?? 0 };
+        return { p, ...s, score: demandScore(s), qty: suggestedQty(p.stock, s) };
+      })
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score);
+    return csv(
+      `demand-${days}d`,
+      ["კოდი", "დასახელება", "მოცულობა", "სერია", "კატეგორია", "შტრიხკოდი", "ნახვა", "კალათა", "გაყიდული", "მარაგი", "შესაკვეთი (შეთავაზება)", "Vallejo ფასი €"],
+      rows.map(({ p, views, carts, sold, qty }) => [
+        p.ref,
+        p.name,
+        p.vol,
+        p.custom ? p.brand : (lines[p.line]?.name.en ?? ""),
+        catName(p.category),
+        p.barcode,
+        views,
+        carts,
+        sold,
+        p.stock ?? 0,
+        qty,
+        p.custom ? "" : p.unitEur.toFixed(2),
+      ]),
+    );
+  }
+
   if (kind === "backup") {
+    // One ZIP: the database + product and site photos (customers' request photos also went to Telegram).
     const tmp = path.join(/* turbopackIgnore: true */ dataDir, `backup-${Date.now()}.db`);
     db().exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-    const data = await readFile(tmp);
+    const files = [{ name: "pijilo.db", data: await readFile(tmp) }];
     await rm(tmp, { force: true });
-    return new Response(new Uint8Array(data), {
+    for (const folder of ["products", "site"]) {
+      const dir = path.join(/* turbopackIgnore: true */ uploadsDir, folder);
+      const names = await readdir(dir).catch(() => [] as string[]);
+      for (const n of names) {
+        const full = path.join(/* turbopackIgnore: true */ dir, n);
+        const s = await stat(full).catch(() => null);
+        if (s?.isFile()) files.push({ name: `uploads/${folder}/${n}`, data: await readFile(full) });
+      }
+    }
+    saveSetting("backupAt", new Date().toISOString());
+    return new Response(new Uint8Array(zip(files)), {
       headers: {
-        "content-type": "application/vnd.sqlite3",
-        "content-disposition": `attachment; filename="pijilo-backup-${new Date().toISOString().slice(0, 10)}.db"`,
+        "content-type": "application/zip",
+        "content-disposition": `attachment; filename="pijilo-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
         "cache-control": "no-store",
       },
     });

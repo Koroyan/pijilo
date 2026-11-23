@@ -319,6 +319,41 @@ export function orderExists(id: string) {
   }
 }
 
+/** Status of an order in the shop's own records (null = unknown / no database). */
+export function orderStatus(id: string): OrderStatus | null {
+  try {
+    return one<{ status: OrderStatus }>("SELECT status FROM orders WHERE id = ?", id)?.status ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Orders paid with the Flitt TEST merchant (no real money) — the owner clears them before going live. */
+export function testOrderCount() {
+  try {
+    return Number(one<{ n: number }>("SELECT COUNT(*) AS n FROM orders WHERE test = 1")?.n ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+/** Deletes every test order; stock they took is given back. Returns how many were removed. */
+export function deleteTestOrders() {
+  const ids = all<{ id: string; stock_applied: number }>("SELECT id, stock_applied FROM orders WHERE test = 1");
+  if (!ids.length) return 0;
+  const changed = tx(() => {
+    let stock = false;
+    for (const o of ids) {
+      if (o.stock_applied) stock = applyStock(o.id, 1) || stock;
+      run("DELETE FROM order_items WHERE order_id = ?", o.id);
+      run("DELETE FROM orders WHERE id = ?", o.id);
+    }
+    return stock;
+  });
+  if (changed) catalogChanged();
+  return ids.length;
+}
+
 export function getOrder(id: string) {
   const order = one<OrderRow>("SELECT * FROM orders WHERE id = ?", id);
   if (!order) return null;

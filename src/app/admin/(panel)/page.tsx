@@ -6,6 +6,7 @@ import { adminCatalog, purchaseList } from "@/lib/server/products";
 import { listRequests, requestCounts } from "@/lib/server/requests";
 import { dailySeries, orderCounts, recentOrders, startOfDayIso, summary, topProducts } from "@/lib/server/sales";
 import { getSettings } from "@/lib/server/settings";
+import { LaunchChecklist } from "@/components/admin/LaunchChecklist";
 import { Badge, BarChart, Card, Empty, PageHeader, Stat } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "მთავარი" };
@@ -52,6 +53,8 @@ export default async function Dashboard() {
           </>
         }
       />
+
+      <LaunchChecklist />
 
       {/* to-do strip */}
       {(toShip > 0 || (reqCounts.new ?? 0) > 0 || lowStock.length > 0 || toBuy.length > 0) && (

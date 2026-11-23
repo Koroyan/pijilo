@@ -35,6 +35,11 @@ export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
 }
 
+// The pages are prerendered, but prices, stock, photos and business details live in the shop database:
+// admin changes refresh them at once (revalidatePath); this also refreshes them at most a minute after
+// a restart or deploy (the build may have run without the database) and after any change made elsewhere.
+export const revalidate = 60;
+
 export const viewport: Viewport = {
   themeColor: "#fff9f5",
   viewportFit: "cover",

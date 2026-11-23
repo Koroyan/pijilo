@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { maxOrderQty, type MarketProduct } from "@/lib/market/catalog";
+import { track } from "@/lib/market/track";
 import { useCatalog } from "./CatalogContext";
 
 const STORAGE_KEY = "pijilo-market-cart";
@@ -79,6 +80,7 @@ export function MarketCartProvider({ children }: { children: ReactNode }) {
       if (!p || maxOrderQty(p) < 1) return;
       setItems((prev) => ({ ...prev, [id]: Math.min(maxOrderQty(p), (prev[id] ?? 0) + qty) }));
       setLastAdded({ id, at: Date.now() });
+      track({ e: "cart", id, n: qty });
     },
     [byId],
   );

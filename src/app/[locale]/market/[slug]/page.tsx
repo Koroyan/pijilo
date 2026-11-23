@@ -8,7 +8,7 @@ import { getDictionary } from "@/i18n";
 import { isLocale, locales, type Locale } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
 import { fill, formatPrice } from "@/lib/format";
-import { isAvailable, maxOrderQty, onHand, salePercent, stockState, type MarketProduct } from "@/lib/market/catalog";
+import { maxOrderQty, onHand, salePercent, stockState, type MarketProduct } from "@/lib/market/catalog";
 import { stockText } from "@/lib/market/stock-text";
 import { getCatalog } from "@/lib/server/catalog";
 import { getDelivery } from "@/lib/server/settings";
@@ -19,6 +19,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { BuyBox } from "@/components/market/BuyBox";
 import { ProductCard } from "@/components/market/MarketStore";
 import { colorFill, ProductVisual, visualKind } from "@/components/market/ProductVisual";
+import { TrackView } from "@/components/market/TrackView";
 
 type Params = { params: Promise<{ locale: string; slug: string }> };
 
@@ -80,7 +81,6 @@ export default async function ProductPage({ params }: Params) {
   if (!isLocale(locale) || !p) notFound();
   const delivery = getDelivery();
   const sale = salePercent(p);
-  const available = isAvailable(p);
   const state = stockState(p);
   const st = stockText(locale as Locale, catalog.preorder.leadDays);
   const dict = getDictionary(locale);
@@ -139,6 +139,7 @@ export default async function ProductPage({ params }: Params) {
       />
 
       <main id="main" className="pb-28 pt-[calc(4rem+env(safe-area-inset-top))] md:pb-20 md:pt-[76px]">
+        <TrackView event={{ e: "view", id: p.id }} />
         <div className="mx-auto max-w-[1320px] px-4 pt-5 sm:px-6 sm:pt-7 lg:px-10">
           <Breadcrumbs
             label={dict.nav.breadcrumb}

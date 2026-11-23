@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { isLocale } from "@/i18n/config";
 import { createFlittCheckout, flittConfig } from "@/lib/flitt";
 import { newOrderId, orderMessage, priceOrder, requestOrigin, stockShortage, type CheckoutInput } from "@/lib/market/orders";
+import { countStep } from "@/lib/server/insights";
+import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { recordOnlineOrder } from "@/lib/server/sales";
 import { sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
 
@@ -13,6 +15,11 @@ const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 export async function POST(request: Request) {
   const flitt = flittConfig();
   if (!flitt.ready) return NextResponse.json({ ok: false, error: "payments_not_configured" }, { status: 503 });
+
+  // Each attempt creates an order and a Telegram message: 15 per 10 minutes per visitor is plenty for retries.
+  if (!allow(`checkout:${ipFrom(request.headers)}`, 15, 10 * 60_000)) {
+    return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -73,6 +80,7 @@ export async function POST(request: Request) {
       locale,
       test: flitt.test,
     });
+    countStep("pay");
 
     if (telegramConfigured()) {
       await sendOrderToTelegram(orderMessage(orderId, order, input, flitt.test), []).catch((e) =>

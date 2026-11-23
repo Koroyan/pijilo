@@ -1,7 +1,7 @@
 import { ArrowUp } from "lucide-react";
 import type { Dictionary } from "@/i18n";
-import { site } from "@/config/site";
 import { legalPages, legalSlugs } from "@/content/legal";
+import { getBusiness } from "@/lib/server/settings";
 import { locales, localeMeta, type Locale } from "@/i18n/config";
 import { fill } from "@/lib/format";
 import { TriHearts } from "./art";
@@ -10,6 +10,8 @@ import { SocialLinks } from "./SocialLinks";
 
 export function SiteFooter({ dict, locale, logo }: { dict: Dictionary; locale: Locale; logo: React.ReactNode }) {
   const year = new Date().getFullYear();
+  // Business details (admin → Settings); empty values are not shown.
+  const biz = getBusiness();
 
   return (
     <footer className="border-t border-cocoa/10 bg-cream pb-[calc(2rem+env(safe-area-inset-bottom))] pt-14 sm:pt-16">
@@ -76,9 +78,9 @@ export function SiteFooter({ dict, locale, logo }: { dict: Dictionary; locale: L
         <div className="mt-12 flex flex-col-reverse gap-4 border-t border-cocoa/10 pt-6 text-[12.5px] text-cocoa/75 sm:flex-row sm:items-center sm:justify-between">
           <p>
             {fill(dict.footer.rights, { year })}
-            {site.legal.companyName && (
+            {biz.companyName && (
               <span className="mt-1 block">
-                {[site.legal.companyName, site.legal.idCode && `${dict.legal.idCode}: ${site.legal.idCode}`, site.legal.address].filter(Boolean).join(" · ")}
+                {[biz.companyName, biz.idCode && `${dict.legal.idCode}: ${biz.idCode}`, biz.address].filter(Boolean).join(" · ")}
               </span>
             )}
           </p>

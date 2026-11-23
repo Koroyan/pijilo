@@ -550,7 +550,10 @@ export function OrderBuilder({
                       </button>
                       {status === "error" ? (
                         <p role="alert" className="mt-2.5 text-center text-[12.5px] font-semibold text-rose-deep">
-                          {labels.error}
+                          {labels.error}{" "}
+                          <a href={site.orderUrl} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap underline underline-offset-2">
+                            {labels.messengerCta}
+                          </a>
                         </p>
                       ) : (
                         <p className="mt-2.5 text-center text-[12px] leading-snug text-cocoa/75">{labels.sendHint}</p>

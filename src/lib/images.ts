@@ -4,11 +4,12 @@ import path from "node:path";
 import type { ImageSlot } from "@/config/images";
 import { products } from "@/config/products";
 import type { Locale } from "@/i18n/config";
+import { getSitePhotos } from "@/lib/server/settings";
 
 const EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".svg"];
 const publicDir = path.join(process.cwd(), "public");
 
-/** A photo slot with its file resolved: `src` is null while no file has been added yet. */
+/** A photo slot with its file resolved: `src` is null while no photo has been added yet. */
 export type ResolvedImage = {
   src: string | null;
   /** Path shown on the placeholder so the owner knows where to put the file. */
@@ -26,11 +27,22 @@ export function findPublicFile(src: string): string | null {
   return null;
 }
 
+/** The photo for a slot: one uploaded in admin (→ Site photos) wins over a file in /public. */
+export function photoSrc(src: string): string | null {
+  try {
+    const uploaded = getSitePhotos()[src];
+    if (uploaded) return `/media/${uploaded}`;
+  } catch {
+    /* no database — /public only */
+  }
+  return findPublicFile(src);
+}
+
 /** Product id → photo path (or null while no photo has been added). */
 export function productImages(): Record<string, string | null> {
-  return Object.fromEntries(products.map((p) => [p.id, findPublicFile(p.image.src)]));
+  return Object.fromEntries(products.map((p) => [p.id, photoSrc(p.image.src)]));
 }
 
 export function resolveImage(image: ImageSlot, locale: Locale): ResolvedImage {
-  return { src: findPublicFile(image.src), slot: image.src.replace(/^\//, ""), alt: image.alt[locale] };
+  return { src: photoSrc(image.src), slot: image.src.replace(/^\//, ""), alt: image.alt[locale] };
 }

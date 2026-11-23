@@ -1,9 +1,8 @@
 import "server-only";
 
 /**
- * Orders from the site's order form are delivered to the owner's Telegram.
- * Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (see .env.example / README).
- * While they are missing, the form shows a Messenger fallback instead.
+ * New orders and figurine requests are also sent to the owner's Telegram (they are always kept in the
+ * admin panel). Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (see .env.example / README).
  */
 export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
 

@@ -26,8 +26,8 @@ const words = (s: string) => ` ${s.toLowerCase().replace(/ё/g, "е").replace(/[
 const NAME_WORDS: [RegExp, string][] = [
   [/\bbrush/, "ფუნჯი кисть"],
   [/airbrush/, "აეროგრაფი аэрограф"],
-  [/thinner|diluent/, "გამხსნელი განმზავებელი разбавитель"],
-  [/varnish/, "ლაქი лак"],
+  [/thinner|diluent/, "გამხსნელი განმზავებელი разбавитель solvent"],
+  [/varnish/, "ლაქი лак lacquer"],
   [/primer/, "გრუნტი грунт"],
   [/\bgesso/, "გესო грунт"],
   [/\bwash/, "რეცხვა отмывка"],
@@ -81,6 +81,24 @@ const NAME_WORDS: [RegExp, string][] = [
   [/crackle/, "კრაკელიური кракелюр"],
 ];
 
+// Basic colour words in a product's English name, in Georgian and Russian: "შავი" / "черный" find and rank
+// "Black", "Gloss Black"… first (the colour family alone also holds very dark blues and greens).
+const NAME_COLORS: [RegExp, string][] = [
+  [/\bblack/, "შავი черный"],
+  [/\bwhite/, "თეთრი белый"],
+  [/\bred\b|crimson|scarlet/, "წითელი красный"],
+  [/\bblue/, "ლურჯი ცისფერი синий голубой"],
+  [/\bgreen/, "მწვანე зеленый"],
+  [/yellow/, "ყვითელი желтый"],
+  [/orange/, "ნარინჯისფერი оранжевый"],
+  [/brown|umber|sienna/, "ყავისფერი коричневый"],
+  [/\bgr[ae]y/, "ნაცრისფერი серый"],
+  [/\bpink|\brose\b/, "ვარდისფერი розовый"],
+  [/purple|violet/, "იისფერი фиолетовый"],
+  [/\bbeige|\bsand\b|khaki/, "ბეჟი бежевый"],
+  [/turquoise|\bteal/, "ფირუზისფერი бирюзовый"],
+];
+
 // What whole lines are.
 const LINE_WORDS: Record<string, string> = {
   "surface-primer": "გრუნტი грунт primer",
@@ -129,8 +147,11 @@ function entry(p: MarketProduct): SearchEntry {
   // describes the whole line, so it only counts in the wide search and in ranking.
   const lineName = line ? all(line.name) : "";
   const brand = line && line.name.ka === line.name.en;
+  const nameColors = NAME_COLORS.filter(([re]) => re.test(p.name.toLowerCase()))
+    .map(([, w]) => w)
+    .join(" ");
   const core = [
-    p.name, p.range, p.vol, p.ref, p.id, p.custom && p.brand, p.custom && p.description,
+    p.name, nameColors, p.range, p.vol, p.ref, p.id, p.custom && p.brand, p.custom && p.description,
     brand && lineName,
     family && all(family.name),
     LINE_WORDS[p.line],
@@ -147,7 +168,7 @@ function entry(p: MarketProduct): SearchEntry {
     wide: words(`${core} ${group} ${dept ? all(dept.name) : ""}`),
     group: words(group),
     codes: [p.ref, p.id, p.barcode ?? ""].map(compact).join("|"),
-    name: words(p.name),
+    name: words(`${p.name} ${nameColors}`),
     own: words(`${lineName} ${LINE_WORDS[p.line] ?? ""}`),
     id: compact(p.id),
   };
@@ -214,6 +235,8 @@ export function score(e: SearchEntry, terms: Term[], q: string) {
     (e.id === compact(q) ? 8 : 0) +
     (terms.every((t) => has(e.own, t)) ? 4 : 0) +
     (start.length > 1 && e.name.startsWith(start) ? 2 : 0) +
-    (terms.every((t) => has(e.name, t)) ? 1 : 0)
+    (terms.every((t) => has(e.name, t)) ? 1 : 0) -
+    // Among equal matches the shorter name is the closer one: "Black" before "Black Violet".
+    e.name.length / 10_000
   );
 }

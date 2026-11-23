@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.claude
+data
+vallejo
+.env*.local
+.env.production
+*.tsbuildinfo
+scripts/vallejo/.cache
+__pycache__

@@ -7,7 +7,7 @@ import { getDictionary } from "@/i18n";
 import { isLocale, locales, type Locale } from "@/i18n/config";
 import { headerLabels } from "@/i18n/labels";
 import { formatPrice } from "@/lib/format";
-import { getDelivery, getPreorder } from "@/lib/server/settings";
+import { getBusiness, getDelivery, getPreorder } from "@/lib/server/settings";
 import { stockText } from "@/lib/market/stock-text";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Logo } from "@/components/Logo";
@@ -50,7 +50,7 @@ export default async function InfoPage({ params }: Params) {
       .replace("{regions}", formatPrice(fees.regions))
       .replace("{preorderTitle}", st.preorderTitle)
       .replace("{leadPolicy}", st.leadPolicy);
-  const l = site.legal;
+  const l = getBusiness();
   const details = [
     [dict.legal.company, l.companyName],
     [dict.legal.idCode, l.idCode],

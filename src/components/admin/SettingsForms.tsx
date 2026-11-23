@@ -2,7 +2,16 @@
 
 import { Loader2, Percent, RefreshCw } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
-import { fetchNbgRateAction, promotionAction, saveDeliveryAction, savePricingAction, saveStockSettingsAction, type FormState } from "@/app/admin/actions";
+import {
+  deleteTestOrdersAction,
+  fetchNbgRateAction,
+  promotionAction,
+  saveBusinessAction,
+  saveDeliveryAction,
+  savePricingAction,
+  saveStockSettingsAction,
+  type FormState,
+} from "@/app/admin/actions";
 
 function Msg({ state }: { state: FormState }) {
   if (state?.error) return <p className="rounded-xl bg-bad/10 px-3 py-2 text-[13px] font-semibold text-bad">{state.error}</p>;
@@ -246,6 +255,66 @@ export function PromoForm({ lines, categories, active }: { lines: { id: string; 
       <button type="submit" disabled={pending} className={mode === "apply" ? "a-btn-primary" : "a-btn-danger"}>
         {pending && <Loader2 className="size-4 animate-spin" />}
         {mode === "apply" ? "ჩართვა" : "მოხსნა"}
+      </button>
+    </form>
+  );
+}
+
+type Business = { companyName: string; idCode: string; address: string; email: string; phone: string };
+
+/** Registered business details: shown on the legal pages and in the footer (Flitt and banks check them). */
+export function BusinessForm({ business }: { business: Business }) {
+  const [state, action, pending] = useActionState(saveBusinessAction, undefined);
+  const field = (name: keyof Business, label: string, placeholder: string, extra: Record<string, string> = {}) => (
+    <div>
+      <label className="a-label" htmlFor={`biz-${name}`}>
+        {label}
+      </label>
+      <input id={`biz-${name}`} name={name} defaultValue={business[name]} placeholder={placeholder} className="a-input" {...extra} />
+    </div>
+  );
+  return (
+    <form action={action} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("companyName", "დასახელება", "მაგ. ი/მ გიორგი … ან შპს „პიჭილო“")}
+        {field("idCode", "საიდენტიფიკაციო კოდი / პირადი №", "მაგ. 404…", { inputMode: "numeric" })}
+      </div>
+      {field("address", "იურიდიული მისამართი", "ქალაქი, ქუჩა, ნომერი")}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("phone", "ტელეფონი", "+995 5…", { type: "tel", inputMode: "tel" })}
+        {field("email", "ელფოსტა", "info@…", { type: "email", inputMode: "email" })}
+      </div>
+      <p className="a-hint">ჩანს საიტის ქვედა ნაწილში და გვერდებზე „მიწოდება“, „დაბრუნება“, „წესები“, „კონფიდენციალურობა“. ცარიელი ველი არ ჩანს.</p>
+      <Msg state={state} />
+      <button type="submit" disabled={pending} className="a-btn-primary">
+        {pending && <Loader2 className="size-4 animate-spin" />}
+        შენახვა
+      </button>
+    </form>
+  );
+}
+
+/** Before going live: remove the orders paid with the Flitt test card. */
+export function TestOrdersForm({ count }: { count: number }) {
+  const [state, action, pending] = useActionState(deleteTestOrdersAction, undefined);
+  if (count === 0) {
+    return state?.message ? <Msg state={state} /> : <p className="text-[13.5px] text-muted">სატესტო შეკვეთები არ არის — სტატისტიკა და მარაგი სუფთაა ✓</p>;
+  }
+  return (
+    <form
+      action={action}
+      onSubmit={(e) => {
+        if (!window.confirm(`წაიშალოს ${count} სატესტო შეკვეთა? მათი მარაგი დაბრუნდება. ამის გაუქმება შეუძლებელია.`)) e.preventDefault();
+      }}
+      className="space-y-3"
+    >
+      <p className="text-[13.5px] text-muted">
+        ბაზაში არის <b className="nums text-ink">{count}</b> შეკვეთა, რომელიც სატესტო ბარათით „გადაიხადეს“. საიტის გაშვებამდე წაშალე — სტატისტიკა და მარაგი სუფთა იქნება.
+      </p>
+      <Msg state={state} />
+      <button type="submit" disabled={pending} className="a-btn-danger">
+        {pending && <Loader2 className="size-4 animate-spin" />}
+        სატესტო შეკვეთების წაშლა
       </button>
     </form>
   );

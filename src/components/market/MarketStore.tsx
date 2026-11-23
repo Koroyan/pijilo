@@ -10,6 +10,7 @@ import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
 import { isAvailable, onHand, salePercent, type MarketProduct } from "@/lib/market/catalog";
 import { stockText, type StockText } from "@/lib/market/stock-text";
+import { track } from "@/lib/market/track";
 import { buildSearchIndex, parseQuery, score, searchFilter } from "@/lib/market/search";
 import { lineMedia, mediaUrl } from "@/lib/market/media";
 import { useCatalog } from "./CatalogContext";
@@ -128,6 +129,9 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
     if (hydrated) writeUrl(f);
   }, [f, hydrated]);
 
+  // Anonymous demand statistics for the owner (lib/market/track.ts): the market was opened.
+  useEffect(() => track({ e: "page", p: "market" }), []);
+
   const update = useCallback((patch: Partial<Filters>) => {
     setF((prev) => ({ ...prev, ...patch }));
     setLimit(market.pageSize);
@@ -174,6 +178,15 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
         return q ? list.sort((a, b) => byScore(b) - byScore(a)) : list.sort((a, b) => Number(onHand(b) > 0) - Number(onHand(a) > 0));
     }
   }, [products, pass, f.sort, dq, index, terms]);
+
+  // What visitors search for, once they stop typing (anonymous, for the owner's statistics).
+  // The count is over the whole market, so "nothing found" really means the shop doesn't have it.
+  useEffect(() => {
+    const q = dq.trim();
+    if (q.length < 2 || !found) return;
+    const timer = window.setTimeout(() => track({ e: "search", q, n: products.filter((p) => found(p.id)).length }), 1500);
+    return () => window.clearTimeout(timer);
+  }, [dq, found, products]);
 
   // Facet counts (each facet ignores its own selection).
   const facet = useMemo(() => {
@@ -274,6 +287,7 @@ export function MarketStore({ locale, t }: { locale: Locale; t: MarketLabels }) 
           <button
             type="button"
             onClick={() => setSheet(true)}
+            aria-label={activeCount > 0 ? `${t.filters} (${activeCount})` : t.filters}
             className="relative inline-flex h-12 shrink-0 items-center gap-2 rounded-full border border-cocoa/15 bg-paper px-4 text-[14px] font-semibold text-espresso lg:hidden"
           >
             <SlidersHorizontal className="size-4" strokeWidth={1.8} />

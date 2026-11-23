@@ -8,6 +8,7 @@ import { toOrderQty } from "@/lib/market/catalog";
 import { getCatalog } from "@/lib/server/catalog";
 import { getOrder, type OrderStatus } from "@/lib/server/sales";
 import { orderStatusAction } from "@/app/admin/actions";
+import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { NoteForm } from "@/components/admin/NoteForm";
 import { PrintButton } from "@/components/admin/PrintButton";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
@@ -150,9 +151,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <form key={n.status} action={orderStatusAction}>
                     <input type="hidden" name="id" value={o.id} />
                     <input type="hidden" name="status" value={n.status} />
-                    <button type="submit" className={n.primary ? "a-btn-primary" : n.danger ? "a-btn-danger" : "a-btn-ghost"}>
-                      {n.label}
-                    </button>
+                    {n.danger ? (
+                      <ConfirmButton
+                        className="a-btn-danger"
+                        message={`შეკვეთა № ${o.id}: „${n.label}“? ${o.stock_applied ? "მარაგი დაბრუნდება. " : ""}${n.status === "refunded" ? "თანხას დააბრუნებ Flitt-ის კაბინეტიდან." : ""}`}
+                      >
+                        {n.label}
+                      </ConfirmButton>
+                    ) : (
+                      <button type="submit" className={n.primary ? "a-btn-primary" : "a-btn-ghost"}>
+                        {n.label}
+                      </button>
+                    )}
                   </form>
                 ))}
               </div>

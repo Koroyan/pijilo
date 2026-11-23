@@ -10,6 +10,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
   const file = await readUpload(path.map(decodeURIComponent).join("/"));
   if (!file) return new Response("Not found", { status: 404 });
   return new Response(new Uint8Array(file.data), {
-    headers: { "content-type": file.type, "cache-control": "private, max-age=3600", "x-robots-tag": "noindex" },
+    headers: { "content-type": file.type, "cache-control": "private, max-age=3600", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" },
   });
 }

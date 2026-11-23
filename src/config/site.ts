@@ -8,6 +8,17 @@
 
 const facebook = "https://www.facebook.com/profile.php?id=61588386519975";
 
+/** "pijilo.ge", "https://pijilo.ge/" or an empty value → a valid absolute origin (an invalid one would break every page's metadata). */
+function siteOrigin(value: string | undefined) {
+  const raw = (value ?? "").trim();
+  if (!raw) return "http://localhost:3000";
+  try {
+    return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin;
+  } catch {
+    return "http://localhost:3000";
+  }
+}
+
 export const site = {
   name: "PIJILO",
   nameKa: "პიჭილო",
@@ -16,7 +27,7 @@ export const site = {
    * Public address of the site, used for SEO, sitemap and social previews.
    * Set NEXT_PUBLIC_SITE_URL in your hosting settings (e.g. https://pijilo.ge).
    */
-  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  url: siteOrigin(process.env.NEXT_PUBLIC_SITE_URL),
 
   /**
    * Official social profiles. Set a value to `null` to hide that link everywhere.

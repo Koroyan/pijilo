@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseCart, priceCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
+import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { saveRequest } from "@/lib/server/requests";
 import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
 
@@ -21,6 +22,12 @@ function intlDigits(phone: string) {
 
 /** Receives an order (cart + photos + contact details): saves it for the admin panel and forwards it to the owner's Telegram. */
 export async function POST(request: Request) {
+  // A person sends one order, maybe a correction: 6 per 10 minutes per visitor, 60 per 10 minutes for everyone.
+  const ip = ipFrom(request.headers);
+  if (!allow(`order:${ip}`, 6, 10 * 60_000) || !allow("order:*", 60, 10 * 60_000)) {
+    return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
+  }
+
   let form: FormData;
   try {
     form = await request.formData();

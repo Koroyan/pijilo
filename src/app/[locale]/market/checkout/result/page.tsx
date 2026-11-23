@@ -9,7 +9,7 @@ import { headerLabels } from "@/i18n/labels";
 import { flittConfig, flittOrderStatus } from "@/lib/flitt";
 import { fill } from "@/lib/format";
 import { isOrderId, notifyPaidOnce } from "@/lib/market/orders";
-import { markOrderUnpaid } from "@/lib/server/sales";
+import { markOrderUnpaid, orderStatus, SOLD } from "@/lib/server/sales";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -32,7 +32,11 @@ export default async function ResultPage({
   const order = typeof raw === "string" && isOrderId(raw) ? raw : null;
 
   let kind: "success" | "pending" | "fail" = "fail";
-  if (order) {
+  // Flitt's signed server callback usually arrives first: an order already marked paid is a success
+  // without asking Flitt again (and still works if Flitt's status API is briefly unreachable).
+  const known = order ? orderStatus(order) : null;
+  if (order && known && SOLD.includes(known)) kind = "success";
+  else if (order) {
     const s = await flittOrderStatus(order).catch(() => null);
     if (s?.status === "approved") {
       kind = "success";

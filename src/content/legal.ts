@@ -236,6 +236,11 @@ export const legalPages: Record<LegalSlug, Page> = {
             en: "We only store what the site needs in your browser — your cart and chosen language. We do not use advertising trackers.",
             ru: "Мы храним в браузере только необходимое — корзину и выбранный язык. Рекламные трекеры не используются.",
           },
+          {
+            ka: "მარკეტის ასორტიმენტის გასაუმჯობესებლად ანონიმურად ვითვლით, რომელ პროდუქტს ათვალიერებენ, რას ამატებენ კალათაში და რას ეძებენ — მხოლოდ ჯამურ რიცხვებს, ქუქი-ფაილების, IP მისამართისა და პირადი მონაცემების გარეშე. ბრაუზერში „Do Not Track“ ჩართვის შემთხვევაში არაფერი ითვლება.",
+            en: "To improve the market's range we anonymously count which products are viewed, added to the cart and searched for — totals only, without cookies, IP addresses or personal data. Nothing is counted if your browser sends “Do Not Track”.",
+            ru: "Чтобы улучшать ассортимент маркета, мы анонимно считаем, какие товары просматривают, добавляют в корзину и ищут, — только общие числа, без cookies, IP-адресов и личных данных. Если браузер передаёт «Do Not Track», ничего не учитывается.",
+          },
         ],
       },
       {
