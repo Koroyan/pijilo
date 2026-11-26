@@ -296,10 +296,10 @@ export function BusinessForm({ business }: { business: Business }) {
   );
 }
 
-type Notify = { webNew: boolean; webPaid: boolean; webFailed: boolean; store: boolean };
+type Notify = { webNew: boolean; webPaid: boolean; webFailed: boolean; store: boolean; daily: boolean; monthly: boolean };
 
-/** Which orders reach the owner's Telegram + a test message. */
-export function NotifyForm({ notify, configured }: { notify: Notify; configured: boolean }) {
+/** Which orders reach the owner's Telegram, the bot's automatic summaries + a test message. */
+export function NotifyForm({ notify, configured, live }: { notify: Notify; configured: boolean; live: boolean }) {
   const [state, action, pending] = useActionState(saveNotifyAction, undefined);
   const [testState, testAction, testing] = useActionState(testTelegramAction, undefined);
   const row = (name: keyof Notify | null, title: string, text: string) => (
@@ -324,6 +324,8 @@ export function NotifyForm({ notify, configured }: { notify: Notify; configured:
         {row("webPaid", "Vallejo მარკეტი: გადახდილი შეკვეთა", "სრული ინფორმაცია: პროდუქტები, მყიდველი, მისამართი, რა ჩამოიტანო მომწოდებლისგან.")}
         {row("webFailed", "Vallejo მარკეტი: გადახდა ვერ შედგა", "მყიდველი, რომელსაც შეგიძლია დაურეკო და დაეხმარო.")}
         {row("store", "მაღაზიაში გაყიდვა (სკანერი)", "ყოველი გაყიდვა — პროდუქტები, თანხა, გადახდის ხერხი.")}
+        {row("daily", "დღის შეჯამება — ყოველ საღამოს 21:00-ზე", `შემოსავალი, მოგება, რა გასაგზავნი. მშვიდ დღეს (გაყიდვა და მოსალოდნელი საქმე არ არის) არ მოვა.${live ? "" : " იმუშავებს, როცა საიტი ინტერნეტში გაეშვება."}`)}
+        {row("monthly", "თვის შეჯამება — ყოველი თვის 1-ში", `წინა თვის შემოსავალი, მოგება და ტოპ პროდუქტები.${live ? "" : " იმუშავებს, როცა საიტი ინტერნეტში გაეშვება."}`)}
         <Msg state={state} />
         <button type="submit" disabled={pending} className="a-btn-primary">
           {pending && <Loader2 className="size-4 animate-spin" />}

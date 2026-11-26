@@ -425,14 +425,15 @@ export function dailySeries(days: number) {
   return out;
 }
 
-export function topProducts(sinceIso: string, limit = 10) {
+export function topProducts(sinceIso: string, limit = 10, untilIso = "9999") {
   return all<{ product_id: string; name: string; ref: string | null; units: number; revenue: number; profit: number }>(
     `SELECT oi.product_id, MAX(oi.name) AS name, MAX(oi.ref) AS ref, SUM(oi.qty) AS units, SUM(oi.qty * oi.price) AS revenue,
             SUM(oi.qty * (oi.price - oi.cost)) AS profit
      FROM order_items oi JOIN orders o ON o.id = oi.order_id
-     WHERE o.status IN ${SOLD_SQL} AND o.created_at >= ?${testFilter()}
+     WHERE o.status IN ${SOLD_SQL} AND o.created_at >= ? AND o.created_at < ?${testFilter()}
      GROUP BY oi.product_id ORDER BY revenue DESC LIMIT ?`,
     sinceIso,
+    untilIso,
     limit,
   ).map((r) => ({ ...r, units: Number(r.units), revenue: Number(r.revenue), profit: Number(r.profit) }));
 }
@@ -447,12 +448,20 @@ export function byCategory(sinceIso: string) {
   ).map((r) => ({ ...r, units: Number(r.units), revenue: Number(r.revenue) }));
 }
 
-export function byChannel(sinceIso: string) {
+export function byChannel(sinceIso: string, untilIso = "9999") {
   return all<{ channel: string; payment_method: string | null; orders: number; revenue: number }>(
     `SELECT o.channel, o.payment_method, COUNT(*) AS orders, SUM(o.total) AS revenue FROM orders o
-     WHERE o.status IN ${SOLD_SQL} AND o.created_at >= ?${testFilter()} GROUP BY o.channel, o.payment_method ORDER BY revenue DESC`,
+     WHERE o.status IN ${SOLD_SQL} AND o.created_at >= ? AND o.created_at < ?${testFilter()} GROUP BY o.channel, o.payment_method ORDER BY revenue DESC`,
     sinceIso,
+    untilIso,
   ).map((r) => ({ ...r, orders: Number(r.orders), revenue: Number(r.revenue) }));
+}
+
+/** Paid online orders waiting to be packed and sent, oldest first. */
+export function ordersToShip(limit = 12) {
+  const rows = all<OrderRow>("SELECT * FROM orders WHERE status = 'paid' ORDER BY created_at LIMIT ?", limit);
+  const totals = one<{ n: number; sum: number | null }>("SELECT COUNT(*) AS n, SUM(total) AS sum FROM orders WHERE status = 'paid'");
+  return { rows, count: Number(totals?.n ?? 0), sum: Number(totals?.sum ?? 0) };
 }
 
 export function customers(limit = 200) {

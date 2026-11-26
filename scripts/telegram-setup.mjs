@@ -35,6 +35,14 @@ if (!me.ok) {
 console.log(`\n✅ Bot found: @${me.result.username}`);
 
 const updates = await call("getUpdates");
+if (!updates.ok) {
+  // The running site reads the bot's messages itself (bot commands).
+  console.log(`\n✋ Telegram: ${updates.description}`);
+  console.log("   Send /start to the bot from the chat you want — the running site's bot replies with that chat's ID —");
+  console.log("   then put it after TELEGRAM_CHAT_ID= in .env.local (or stop the site and run this again).\n");
+  process.exitCode = 1;
+  return;
+}
 const chats = new Map();
 for (const u of updates.result ?? []) {
   const chat = (u.message ?? u.edited_message ?? u.channel_post ?? u.my_chat_member)?.chat;
@@ -42,7 +50,8 @@ for (const u of updates.result ?? []) {
 }
 
 if (chats.size === 0) {
-  console.log(`\n✋ No messages yet. Open https://t.me/${me.result.username} in Telegram, press Start / send "hi", then run this again.\n`);
+  console.log(`\n✋ No messages yet. Open https://t.me/${me.result.username} in Telegram, press Start / send "hi", then run this again.`);
+  console.log("   (If the site is running, it may have read the message already — stop the site first.)\n");
   process.exitCode = 1;
   return;
 }

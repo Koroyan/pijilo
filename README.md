@@ -115,6 +115,24 @@ figurine requests (always, with the photos); Vallejo market — a new order befo
 (products, customer, address, what to bring in from the supplier), a failed payment (a customer to call back);
 in-store sales from the scanner. On the live https site every message links to the order in the admin panel.
 (`TELEGRAM_API_URL` can point to a self-hosted Bot API server; leave it unset.)
+
+**Bot commands — the same bot answers you** (only your chat; anyone else gets "private bot"). Send `/start` and
+buttons appear under the typing field:
+- 📊 `/today` — revenue, profit, average order, yesterday, what to ship, new figurine requests, supplier list;
+- 📅 `/month` — this month vs. the same days last month, profit and margin, pace to month end, top 3, last month's total;
+- 📦 `/ship` — paid orders to send (oldest first), tap one to open it;
+- 🧾 `/restock` — what to order from Vallejo (sold "to order") and what is running low;
+- 🔥 `/demand` — most viewed / added / sold products and what visitors search for (30 days);
+- type a **product code, barcode or name** (`70.950`, `შავი`) → price, stock, sales; an **order number** → the order.
+
+Under a paid order: **✅ Sent** → then **🏁 Delivered** or **↩️ Undo** — the status changes in the admin panel too.
+On the live site the bot also sends an **evening summary at 21:00** (skipped on a quiet day) and **last month's
+summary on the 1st** (admin → Settings → Telegram, both can be switched off).
+
+How messages reach the bot (`src/instrumentation.ts` → `lib/server/bot-runner.ts`): on the live https site Telegram
+calls `POST /api/telegram` (webhook with a secret header, set automatically at start-up); on a computer the server
+fetches the messages itself. When the live site is up, a copy running on a computer stays quiet, so nothing is
+answered twice. Nothing to configure — the same `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`.
 - Most "Order" buttons on the home page scroll to the builder.
 - **`site.orderUrl`.** The chat the builder opens. It's currently the PIJILO Messenger link (`https://m.me/61588386519975`).
   To send people to the Facebook page instead, set it to the Facebook URL.

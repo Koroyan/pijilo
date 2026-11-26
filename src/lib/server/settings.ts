@@ -17,6 +17,10 @@ export type NotifySettings = {
   webFailed: boolean;
   /** In-store sale from the scanner. */
   store: boolean;
+  /** Bot: the day's summary every evening at 21:00 (live site only). */
+  daily: boolean;
+  /** Bot: last month's summary on the 1st at 10:00 (live site only). */
+  monthly: boolean;
 };
 
 /** Owner-editable settings (admin → Settings). Defaults come from src/config. */
@@ -49,7 +53,7 @@ const defaults: StoreSettings = {
   },
   photos: {},
   backupAt: null,
-  notify: { webNew: true, webPaid: true, webFailed: true, store: true },
+  notify: { webNew: true, webPaid: true, webFailed: true, store: true, daily: true, monthly: true },
 };
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

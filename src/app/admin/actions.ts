@@ -534,7 +534,14 @@ export async function removeSitePhotoAction(_prev: FormState, form: FormData): P
 export async function saveNotifyAction(_prev: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
   const on = (k: string) => form.get(k) === "on";
-  saveSetting("notify", { webNew: on("webNew"), webPaid: on("webPaid"), webFailed: on("webFailed"), store: on("store") });
+  saveSetting("notify", {
+    webNew: on("webNew"),
+    webPaid: on("webPaid"),
+    webFailed: on("webFailed"),
+    store: on("store"),
+    daily: on("daily"),
+    monthly: on("monthly"),
+  });
   refreshAdmin();
   return { ok: true, message: "შენახულია ✓" };
 }

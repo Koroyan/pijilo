@@ -3,7 +3,7 @@ import { market } from "@/config/market";
 import { lines } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
 import { getCatalog } from "@/lib/server/catalog";
-import { adminLink, notifyOwner, notifyPaymentFailed, orderLines } from "@/lib/server/notify";
+import { adminLink, notifyOwner, notifyPaymentFailed, orderButtons, orderLines } from "@/lib/server/notify";
 import { markOrderPaid, markOrderUnpaid, orderExists } from "@/lib/server/sales";
 import { getDelivery } from "@/lib/server/settings";
 import { formatPrice } from "@/lib/format";
@@ -121,15 +121,20 @@ export async function notifyPaidOnce(info: { orderId: string; amount: number; ma
   } catch {
     /* no database: the short version below */
   }
-  const sent = await notifyOwner("webPaid", [
-    `✅ <b>ახალი გადახდილი შეკვეთა</b> · Vallejo მარკეტი${info.test ? " · 🧪 სატესტო" : ""}`,
-    `№ <code>${escapeHtml(info.orderId)}</code>`,
-    "",
-    ...(details ?? [`თანხა: <b>${info.amount.toFixed(2)} ₾</b>`, info.maskedCard ? `ბარათი: ${escapeHtml(info.maskedCard)}` : null]),
-    "",
-    "📦 მოამზადე და გააგზავნე — გაგზავნის შემდეგ ადმინში მონიშნე „გაგზავნილია“.",
-    adminLink(`/admin/orders/${encodeURIComponent(info.orderId)}`),
-  ]);
+  const sent = await notifyOwner(
+    "webPaid",
+    [
+      `✅ <b>ახალი გადახდილი შეკვეთა</b> · Vallejo მარკეტი${info.test ? " · 🧪 სატესტო" : ""}`,
+      `№ <code>${escapeHtml(info.orderId)}</code>`,
+      "",
+      ...(details ?? [`თანხა: <b>${info.amount.toFixed(2)} ₾</b>`, info.maskedCard ? `ბარათი: ${escapeHtml(info.maskedCard)}` : null]),
+      "",
+      details ? "📦 მოამზადე და გააგზავნე, მერე დააჭირე „✅ გაგზავნილია“ ↓" : "📦 მოამზადე და გააგზავნე — გაგზავნის შემდეგ ადმინში მონიშნე „გაგზავნილია“.",
+      adminLink(`/admin/orders/${encodeURIComponent(info.orderId)}`),
+    ],
+    // The button needs the order in the database (it changes its status there).
+    details ? orderButtons(info.orderId, "paid") : undefined,
+  );
   if (!sent) paid.delete(info.orderId);
 }
 

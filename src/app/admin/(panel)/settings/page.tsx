@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { Database, Download, KeyRound } from "lucide-react";
 import { market } from "@/config/market";
 import { categories, lines } from "@/config/market-taxonomy";
+import { site } from "@/config/site";
 import { fmtDateTime } from "@/lib/admin/format";
+import { botState, webhookProblem } from "@/lib/server/bot-runner";
 import { adminCatalog } from "@/lib/server/products";
 import { testOrderCount } from "@/lib/server/sales";
 import { getSettings } from "@/lib/server/settings";
 import { telegramConfigured } from "@/lib/telegram";
+import { BotHelp } from "@/components/admin/BotHelp";
 import { BusinessForm, DeliveryForm, NotifyForm, PricingForm, PromoForm, StockForm, TestOrdersForm } from "@/components/admin/SettingsForms";
 import { Card, PageHeader } from "@/components/admin/ui";
 
@@ -43,7 +46,8 @@ export default async function SettingsPage() {
           </div>
           <div id="telegram" className="scroll-mt-24">
             <Card title="Telegram შეტყობინებები">
-              <NotifyForm notify={s.notify} configured={telegramConfigured()} />
+              <NotifyForm notify={s.notify} configured={telegramConfigured()} live={site.url.startsWith("https://")} />
+              {telegramConfigured() && <BotHelp state={botState()} problem={await webhookProblem()} />}
             </Card>
           </div>
         </div>
