@@ -4,9 +4,10 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { writeFile, rename } from "node:fs/promises";
 import { run, one, tx } from "@/lib/server/db";
-import { cleanup, enabled, folder, toJob, type Row } from "./jobs";
+import { cleanup, enabled, folder, remote, toJob, type Row } from "./jobs";
 import { views } from "./shared";
 import { renderView, submit, query, download } from "./providers";
+import { alertProviderProblem } from "./notify";
 
 const exec = promisify(execFile);
 const globals = globalThis as unknown as { __bustWorker?: boolean; __bustBusy?: boolean };
@@ -50,7 +51,11 @@ async function tick() {
         const i = Math.floor(completed / 4),
           view = views[completed % 4];
         await save(dir, `${i}-${view}.png`, await renderView(dir, spec, i, view));
-        finish("completed=completed+1,stage=?,due=?", completed + 1 === spec.photos.length * 4 ? "proof" : "views", Date.now());
+        finish(
+          "completed=completed+1,stage=?,due=?,polling_errors=0",
+          completed + 1 === spec.photos.length * 4 ? "proof" : "views",
+          Date.now(),
+        );
       } else if (stage === "model") {
         if (!row.task) {
           const task = await submit(dir, models);
@@ -58,12 +63,14 @@ async function tick() {
         } else {
           if (Date.now() - Number(row.submitted) > 45 * 60000) throw new Error("timeout");
           const state = await query(row.task);
-          if (state?.failed) throw new Error("tripo_failed");
-          if (!state) {
-            finish("due=?,polling_errors=0", Date.now() + 6000);
+          if (state.failed) throw new Error("tripo_failed");
+          if (!state.url) {
+            remote.set(id, state.progress ?? 0);
+            finish("due=?,polling_errors=0", Date.now() + 4000);
             return;
           }
           await save(dir, models + ".glb", await download(state.url));
+          remote.delete(id);
           finish(
             "models=models+1,stage=?,task=NULL,submitted=NULL,due=?,polling_errors=0",
             models + 1 === spec.photos.length ? "assemble" : "model",
@@ -83,6 +90,7 @@ async function tick() {
               height: spec.height,
               inscription: spec.inscription,
               turns: spec.turns,
+              sculpted: !!spec.sculpted,
             }),
           ],
           {
@@ -94,6 +102,7 @@ async function tick() {
         finish("stage='ready',mm=?,problem=NULL", JSON.stringify(meta.mm));
       }
     } catch (err) {
+      remote.delete(id);
       const msg = err instanceof Error ? err.message : "";
       const code = /^(?:asset_\w+|disabled|timeout|tripo_\w+|image_\w+|missing_url|file_token|task_id)$/.test(msg)
         ? msg
@@ -102,7 +111,16 @@ async function tick() {
           : stage + "_connection";
       if (stage === "model" && row.task && row.polling_errors < 3 && !["tripo_failed", "timeout", "asset_host"].includes(code)) {
         finish("polling_errors=polling_errors+1,due=?", Date.now() + 15000);
-      } else finish("stage='failed',problem=?", code);
+      } else if (stage === "views" && /^image_(429|500|502|503|504)$/.test(code) && row.polling_errors < 4) {
+        // A rate limit or a temporary OpenAI fault: nothing was made or charged, so wait and try again
+        // (20 s, 40 s, 80 s, 160 s) instead of losing the views already paid for.
+        console.error(`[bust] ${code}, retrying view ${completed + 1}`);
+        finish("polling_errors=polling_errors+1,due=?", Date.now() + 20000 * 2 ** row.polling_errors);
+      } else {
+        finish("stage='failed',problem=?", code);
+        // An empty provider account: tell the owner straight away (Telegram, at most hourly).
+        if (code === "image_quota" || code === "tripo_403") await alertProviderProblem(code).catch(() => {});
+      }
     }
   } finally {
     globals.__bustBusy = false;

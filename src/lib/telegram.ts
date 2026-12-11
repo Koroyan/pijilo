@@ -21,14 +21,17 @@ export type Keyboard = InlineButton[][];
 
 const CAPTION_LIMIT = 1000; // Telegram allows 1024 characters in a photo caption
 
-/** Calls a Bot API method and returns its result. Errors carry Telegram's own description, never the token. */
-export async function telegram<T = unknown>(method: string, body: FormData | Record<string, unknown>): Promise<T> {
+/**
+ * Calls a Bot API method and returns its result. Errors carry Telegram's own description, never the token.
+ * Large uploads (an STL file) pass a longer timeout.
+ */
+export async function telegram<T = unknown>(method: string, body: FormData | Record<string, unknown>, timeoutMs = 25_000): Promise<T> {
   const isForm = body instanceof FormData;
   const res = await fetch(api(method), {
     method: "POST",
     headers: isForm ? undefined : { "content-type": "application/json" },
     body: isForm ? body : JSON.stringify(body),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const data = (await res.json().catch(() => null)) as { ok?: boolean; description?: string; result?: T } | null;
   if (!res.ok || !data?.ok) throw new Error(`Telegram ${method}: ${data?.description ?? res.status}`);

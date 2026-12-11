@@ -20,7 +20,6 @@
 .b-colors,
 .b-quiet,
 .b-private,
-.b-files,
 .b-steps,
 .b-steps li,
 .b-check,
@@ -195,7 +194,7 @@
   cursor: wait;
 }
 .b-studio button:focus-visible,
-.b-drop:focus-within {
+.b-slot label:focus-within {
   outline: 3px solid #477b73;
   outline-offset: 3px;
 }
@@ -220,23 +219,227 @@
 }
 .b-choice button:hover,
 .b-grid button:hover,
-.b-drop:hover {
+.b-bases button:hover,
+.b-slot label:hover {
   border-color: var(--pine);
 }
 .b-choice button[aria-pressed="true"],
-.b-grid button[aria-pressed="true"] {
+.b-grid button[aria-pressed="true"],
+.b-bases button[aria-pressed="true"] {
   background: var(--sage);
   border-color: var(--pine);
   color: var(--pine);
   box-shadow: inset 0 0 0 0.5px var(--pine);
 }
-.b-choice.bases button {
-  flex-direction: column;
-  gap: 3px;
-  font-size: 13px;
-}
 .b-choice svg {
   max-width: 100%;
+}
+
+/* Photos: one slot per angle. The front (required) is the large tile. */
+.b-slots {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+}
+.b-slot {
+  position: relative;
+  min-width: 0;
+}
+.b-slot[data-slot="front"] {
+  grid-row: span 2;
+}
+.b-slot label {
+  position: relative;
+  height: 100%;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  text-align: center;
+  border: 1.5px dashed #98aaa3;
+  border-radius: 16px;
+  background: #fffdfb;
+  color: var(--pine);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+.b-slot[data-slot="front"] label {
+  border-color: var(--pine);
+  background: var(--sage);
+}
+.b-slot[data-filled="true"] label {
+  border-style: solid;
+  padding: 0;
+  justify-content: flex-end;
+}
+.b-slot label img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.b-slot[data-filled="true"] label span,
+.b-slot[data-filled="true"] label small {
+  position: relative;
+  width: 100%;
+  background: linear-gradient(transparent, #0c2626c7 40%);
+  color: white;
+  padding: 0 6px;
+}
+.b-slot[data-filled="true"] label span {
+  padding-top: 14px;
+}
+.b-slot[data-filled="true"] label small {
+  padding-bottom: 7px;
+  background: #0c2626c7;
+  color: #dbe7e2;
+}
+.b-slot label small {
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.b-slot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.b-slot > button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  z-index: 1;
+  background: var(--pine);
+  border-radius: 50%;
+  color: white;
+  padding: 6px;
+}
+
+/* Base templates, shown as real renders of the stand. */
+.b-bases {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  .b-bases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.b-bases button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: #fffdfb;
+  font-size: 14px;
+  font-weight: 650;
+  min-width: 0;
+}
+.b-bases img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 11px;
+  margin-bottom: 7px;
+  background: radial-gradient(ellipse at 50% 82%, #41716c 0%, #173735 65%, #102624);
+}
+.b-bases small {
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: center;
+}
+.b-picture > img.stand {
+  padding: 6%;
+}
+
+/* Progress while views or the model are being made. */
+.b-progress {
+  display: grid;
+  gap: 9px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--sage);
+}
+.b-doing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  color: var(--pine);
+}
+.b-progress .b-line strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--pine);
+}
+.b-bar {
+  height: 10px;
+  border-radius: 99px;
+  background: #cfe0d8;
+  overflow: hidden;
+}
+.b-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2f5f58, var(--pine));
+  transition: width 0.9s linear;
+}
+.b-eta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.b-grid .b-pending {
+  border: 1px dashed #b9c9c2;
+  border-radius: 12px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+  padding-bottom: 8px;
+}
+.b-pending > span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  margin-bottom: 6px;
+  color: var(--pine);
+}
+.b-pending.now {
+  border-style: solid;
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.b-pending.now > span {
+  background: linear-gradient(100deg, #eef4f1 30%, #fbfdfc 50%, #eef4f1 70%) 0 0 / 220% 100%;
+  animation: b-shimmer 1.6s linear infinite;
+  border-radius: 11px 11px 0 0;
+}
+@keyframes b-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-pending.now > span {
+    animation: none;
+  }
+  .b-bar > i {
+    transition: none;
+  }
 }
 .b-studio fieldset {
   min-width: 0;
@@ -257,59 +460,6 @@
   font-weight: 500;
   line-height: 1.65;
   color: var(--muted);
-}
-.b-drop {
-  position: relative;
-  cursor: pointer;
-  border: 1.5px dashed #98aaa3;
-  background: #fffdfb;
-  border-radius: 19px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 22px 10px;
-  font-weight: 650;
-  color: var(--pine);
-}
-.b-drop svg {
-  margin-bottom: 4px;
-}
-.b-drop.compact {
-  flex-direction: row;
-  flex-wrap: wrap;
-  padding: 14px;
-  font-size: 14px;
-}
-.b-drop input {
-  position: absolute;
-  height: 100%;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-.b-files > div {
-  position: relative;
-  width: 26%;
-  aspect-ratio: 1;
-  margin-top: 9px;
-}
-.b-files img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 14px;
-}
-.b-files button {
-  position: absolute;
-  right: 4px;
-  top: 4px;
-  background: var(--pine);
-  border-radius: 50%;
-  color: white;
-  padding: 6px;
 }
 .b-buttons .b-main {
   flex: 1;
@@ -440,11 +590,6 @@
   object-fit: contain;
   margin-bottom: 6px;
 }
-.b-stack progress {
-  width: 100%;
-  height: 10px;
-  accent-color: var(--pine);
-}
 @media (max-width: 1060px) {
   .b-studio {
     padding-inline: 24px;
@@ -512,10 +657,12 @@
   .b-choice svg {
     max-width: 72px;
   }
-  .b-drop {
-    padding: 16px 10px;
+  .b-slot label {
+    min-height: 96px;
+    font-size: 12px;
   }
-  .b-grid button {
+  .b-grid button,
+  .b-grid .b-pending {
     font-size: 10px;
   }
 }
@@ -530,8 +677,13 @@
   .b-choice {
     gap: 6px;
   }
-  .b-choice.bases button {
-    font-size: 11px;
+  .b-bases button {
+    font-size: 12px;
+    padding: 4px 4px 8px;
+  }
+  .b-bases small,
+  .b-slot label small {
+    font-size: 10.5px;
   }
   .b-colors {
     gap: 11px;

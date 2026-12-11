@@ -51,10 +51,14 @@ export function SiteFooter({ dict, locale, logo }: { dict: Dictionary; locale: L
             </nav>
             <nav aria-label={dict.legal.heading}>
               <p className="mb-3 text-xs font-semibold tracking-[0.14em] text-cocoa/70 [:lang(ka)_&]:tracking-[0.02em]">{dict.legal.heading}</p>
-              <ul className="grid grid-cols-2 gap-x-6 sm:grid-cols-1">
+              <ul className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-x-6 sm:grid-cols-1">
                 {legalSlugs.map((s) => (
-                  <li key={s}>
-                    <a href={`/${locale}/info/${s}`} className="inline-flex min-h-10 items-center text-[14px] text-cocoa transition-colors hover:text-espresso">
+                  <li key={s} className="min-w-0">
+                    {/* Long Georgian words ("კონფიდენციალურობის") may wrap on very narrow phones. */}
+                    <a
+                      href={`/${locale}/info/${s}`}
+                      className="inline-flex min-h-10 items-center text-[14px] text-cocoa transition-colors [overflow-wrap:anywhere] hover:text-espresso"
+                    >
                       {legalPages[s].title[locale]}
                     </a>
                   </li>

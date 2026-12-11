@@ -121,7 +121,7 @@ export function SiteHeader({
           solid ? "border-cocoa/10 bg-ivory/85 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent"
         }`}
       />
-      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:px-6 md:h-[76px] lg:px-10">
+      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 max-[380px]:gap-2 max-[380px]:px-3 sm:px-6 md:h-[76px] lg:px-10">
         <a href={`/${locale}`} aria-label={labels.home} className="-ml-1 flex min-h-11 shrink-0 items-center rounded-lg px-1">
           {logo}
         </a>

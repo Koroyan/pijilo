@@ -6,7 +6,7 @@ import { all, one, run, tx, uploadsDir } from "@/lib/server/db";
 import { getDelivery } from "@/lib/server/settings";
 import { active, heights, type Config, type Job, type Spec } from "./shared";
 
-export type Row = Omit<Job, "mm" | "spec"> & {
+export type Row = Omit<Job, "mm" | "spec" | "elapsed" | "remote"> & {
   owner: string;
   spec: string;
   approved: number | null;
@@ -14,6 +14,7 @@ export type Row = Omit<Job, "mm" | "spec"> & {
   created: number;
   mm: string | null;
   lease: number;
+  due: number;
   submitted: number | null;
   task: string | null;
   polling_errors: number;
@@ -22,17 +23,34 @@ export const folder = (id: string) => join(/* turbopackIgnore: true */ uploadsDi
 export const jobById = (id: string) => one<Row>("SELECT * FROM bust_jobs WHERE id=?", id);
 export const recent = (owner: string) =>
   one<Row>("SELECT * FROM bust_jobs WHERE owner=? AND created>? ORDER BY created DESC LIMIT 1", owner, Date.now() - 86400000);
-export const toJob = (r: Row): Job => ({
-  id: r.id,
-  stage: r.stage,
-  completed: r.completed,
-  models: r.models,
-  reference: r.reference,
-  problem: r.problem,
-  spec: JSON.parse(r.spec),
-  mm: r.mm ? JSON.parse(r.mm) : null,
-  price: r.price,
-});
+// Tripo's live 0–100 progress per job. The worker (instrumentation bundle) writes it and the
+// route (app bundle) reads it; the two bundles share only globalThis. Not persisted on purpose.
+const shared = globalThis as unknown as { __bustRemote?: Map<string, number> };
+export const remote = (shared.__bustRemote ??= new Map<string, number>());
+// When the current step began. A view's start is when the previous one finished (`due`),
+// the model starts on approval, assembly starts when the model was downloaded.
+function stepStart(r: Row) {
+  if (r.stage === "views") return r.due || r.created;
+  if (r.stage === "model") return r.approved || 0;
+  if (r.stage === "assemble") return r.due;
+  return 0;
+}
+export const toJob = (r: Row): Job => {
+  const since = stepStart(r);
+  return {
+    id: r.id,
+    stage: r.stage,
+    completed: r.completed,
+    models: r.models,
+    reference: r.reference,
+    problem: r.problem,
+    spec: JSON.parse(r.spec),
+    mm: r.mm ? JSON.parse(r.mm) : null,
+    price: r.price,
+    elapsed: since ? Math.max(0, Date.now() - since) : 0,
+    remote: r.stage === "model" ? (remote.get(r.id) ?? null) : null,
+  };
+};
 export const enabled = () =>
   process.env.BUST_AI_ENABLED === "true" && !!process.env.OPENAI_API_KEY?.trim() && !!process.env.TRIPO_API_KEY?.trim();
 export function config(): Config {

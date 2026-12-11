@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { randomBytes, createHash } from "node:crypto";
 import { mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,10 +7,9 @@ import { isAdmin, adminConfigured } from "@/lib/admin/auth";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { run } from "@/lib/server/db";
 import { validPhone } from "@/lib/order-input";
-import { adminLink } from "@/lib/server/notify";
-import { telegramConfigured, sendOrderToTelegram } from "@/lib/telegram";
-import { bases, colors, heights, namePattern, type Spec, type Filament } from "@/lib/bust/shared";
+import { bases, colors, heights, namePattern, slots, type Spec, type Filament } from "@/lib/bust/shared";
 import { folder, recent, jobById, createJob, placeOrder, removeDraft, toJob, enabled } from "@/lib/bust/jobs";
+import { notifyBustOrder } from "@/lib/bust/notify";
 
 export const runtime = "nodejs";
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff" };
@@ -87,8 +86,12 @@ export async function POST(req: NextRequest) {
       return error("fields");
     const manual = get("manual") === "yes";
     if (!manual && !enabled()) return error("disabled", 503);
-    const groups = [f.getAll("photos0")];
-    if (groups.some((group) => group.length < 1 || group.length > 3) || f.has("photos1")) return error("photos");
+    // One photo per angle (photo-front, photo-left, …). The front photo is required.
+    const picked = slots.flatMap((slot) => {
+      const list = f.getAll("photo-" + slot);
+      return list.length ? [{ slot, item: list[0], extra: list.length > 1 }] : [];
+    });
+    if (!picked.length || picked[0].slot !== "front" || picked.some((p) => p.extra)) return error("photos");
     const token = randomBytes(32).toString("hex");
     const id = randomBytes(16).toString("hex"),
       dir = folder(id);
@@ -100,34 +103,35 @@ export async function POST(req: NextRequest) {
       instructions,
       color,
       locale,
-      photos: groups.map((g) => g.length),
+      photos: [picked.length],
+      slots: picked.map((p) => p.slot),
       consentAt: Date.now(),
       automatic: !manual,
-      turns: groups.map(() => -90),
+      sculpted: !manual,
+      turns: [-90],
     };
     try {
       await mkdir(dir, { recursive: true, mode: 0o700 });
-      for (const [i, group] of groups.entries())
-        for (const [n, item] of group.entries()) {
-          if (
-            !(item instanceof File) ||
-            !["image/jpeg", "image/png", "image/webp"].includes(item.type) ||
-            !item.size ||
-            item.size > 8 * 1024 * 1024
-          )
-            throw new Error("photos");
-          const original = sharp(Buffer.from(await item.arrayBuffer()), { limitInputPixels: 48000000 });
-          const meta = await original.metadata();
-          if (!["jpeg", "png", "webp"].includes(meta.format ?? "") || Math.min(meta.width || 0, meta.height || 0) < 256)
-            throw new Error("photos");
-          const clean = await original
-            .rotate()
-            .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
-            .flatten({ background: "white" })
-            .jpeg({ quality: 94 })
-            .toBuffer();
-          await writeFile(join(dir, `${i}-ref-${n}.jpg`), clean, { mode: 0o600 });
-        }
+      for (const [n, { item }] of picked.entries()) {
+        if (
+          !(item instanceof File) ||
+          !["image/jpeg", "image/png", "image/webp"].includes(item.type) ||
+          !item.size ||
+          item.size > 8 * 1024 * 1024
+        )
+          throw new Error("photos");
+        const original = sharp(Buffer.from(await item.arrayBuffer()), { limitInputPixels: 48000000 });
+        const meta = await original.metadata();
+        if (!["jpeg", "png", "webp"].includes(meta.format ?? "") || Math.min(meta.width || 0, meta.height || 0) < 256)
+          throw new Error("photos");
+        const clean = await original
+          .rotate()
+          .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
+          .flatten({ background: "white" })
+          .jpeg({ quality: 94 })
+          .toBuffer();
+        await writeFile(join(dir, `0-ref-${n}.jpg`), clean, { mode: 0o600 });
+      }
       const r = createJob(owner(token), id, spec, manual);
       const res = json({ job: toJob(r) });
       res.cookies.set(cookie, token, {
@@ -207,9 +211,8 @@ export async function POST(req: NextRequest) {
     return error("fields");
   if (!["ready", "manual", "failed"].includes(r.stage)) return error("stage", 409);
   const { reference, fresh } = placeOrder(r.id, r.owner, name, phone, address, area as "tbilisi" | "regions", color, notes);
-  if (fresh && telegramConfigured()) {
-    const msg = [`Custom 3D · ${reference}`, adminLink("/admin/requests/" + reference)].filter(Boolean).join("\n");
-    await sendOrderToTelegram(msg, []).catch(() => console.error("[bust] notification unavailable"));
-  }
+  // Details, photos and the print-ready STL go to the owner's Telegram after the response,
+  // so the customer never waits for a large upload.
+  if (fresh) after(() => notifyBustOrder({ reference, name, phone, address, area: area as "tbilisi" | "regions", notes }));
   return json({ job: toJob(jobById(r.id)!) });
 }
