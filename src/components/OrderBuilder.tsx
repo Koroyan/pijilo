@@ -3,6 +3,7 @@
 import { AnimatePresence, m } from "motion/react";
 import { ArrowUpRight, ImagePlus, Loader2, Lock, Phone, Send, X } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { MAX_PHOTOS, PHOTO_BYTES, validPhone } from "@/lib/order-input";
 import { site } from "@/config/site";
 import type { Locale } from "@/i18n/config";
 import { fill, formatPrice } from "@/lib/format";
@@ -21,6 +22,8 @@ export type BuilderLabels = CartLineLabels & {
   plusQuote: string;
   photosLabel: string;
   addPhotos: string;
+  photoError: string;
+  reference: string;
   photosHint: string;
   photosRequired: string;
   privacy: string;
@@ -60,7 +63,7 @@ type Photo = { id: string; file: File; url: string };
 type Status = "idle" | "sending" | "sent" | "error";
 type Errors = Partial<Record<"photos" | "name" | "phone", true>>;
 
-const MAX_PHOTOS = 6;
+
 const CHANNELS: Channel[] = ["whatsapp", "telegram", "messenger"];
 
 /** Re-encodes photos to ≤1400px JPEG (~200–400 KB) so sending is quick even on mobile data. */
@@ -106,6 +109,8 @@ export function OrderBuilder({
   const cart = useCart();
   const hasCart = cart.ready && cart.lines.length > 0;
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photoError, setPhotoError] = useState(false);
+  const [reference, setReference] = useState("");
   const [preparing, setPreparing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [name, setName] = useState("");
@@ -131,20 +136,30 @@ export function OrderBuilder({
   const clearError = (key: keyof Errors) => setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
 
   const addFiles = async (list: FileList | File[] | null) => {
-    if (!list) return;
-    const room = MAX_PHOTOS - photosRef.current.length;
-    const files = Array.from(list).filter((f) => f.type.startsWith("image/")).slice(0, Math.max(0, room));
-    if (!files.length) return;
+    if (!list?.length || preparing || status === "sending" || status === "sent") return;
+    const files = Array.from(list);
+    if (files.length + photosRef.current.length > MAX_PHOTOS || files.some(f => !f.type.startsWith("image/") || !f.size || f.size > 32 * 1024 * 1024)) {
+      setPhotoError(true);
+      return;
+    }
     setPreparing(true);
-    const prepared = await Promise.all(files.map(preparePhoto));
-    setPhotos((prev) =>
-      [
-        ...prev,
-        ...prepared.map((file) => ({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file) })),
-      ].slice(0, MAX_PHOTOS),
-    );
-    clearError("photos");
-    setPreparing(false);
+    setPhotoError(false);
+    try {
+      // Decode one camera photo at a time to avoid large memory spikes on phones.
+      const prepared: File[] = [];
+      for (const file of files) {
+        const result = await preparePhoto(file);
+        if (result.size > PHOTO_BYTES) throw new Error("oversize");
+        prepared.push(result);
+      }
+      const added = prepared.map(file => ({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file) }));
+      setPhotos(prev => [...prev, ...added]);
+      clearError("photos");
+    } catch {
+      setPhotoError(true);
+    } finally {
+      setPreparing(false);
+    }
   };
 
   const removePhoto = (id: string) =>
@@ -162,12 +177,12 @@ export function OrderBuilder({
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!direct || status === "sending") return;
+    if (!direct || preparing || status === "sent" || status === "sending") return;
 
     const next: Errors = {};
     if (photos.length === 0) next.photos = true;
     if (!name.trim()) next.name = true;
-    if (phone.replace(/\D/g, "").length < 6) next.phone = true;
+    if (!validPhone(phone)) next.phone = true;
     setErrors(next);
     if (next.photos) return photosBox.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (next.name) return nameInput.current?.focus();
@@ -191,7 +206,15 @@ export function OrderBuilder({
     photos.forEach((p, i) => body.append("photos", p.file, `photo-${i + 1}.jpg`));
     try {
       const res = await fetch("/api/order", { method: "POST", body });
-      if (!res.ok) throw new Error(String(res.status));
+      const result = await res.json();
+      if (result.error === "invalid_photos") {
+        setPhotoError(true);
+        setStatus("idle");
+        photosBox.current?.scrollIntoView({ block: "center" });
+        return;
+      }
+      if (!res.ok || !result.ok) throw new Error(String(res.status));
+      setReference(result.reference ?? "");
       setStatus("sent");
       cart.clear();
       if (submitter) {
@@ -203,9 +226,19 @@ export function OrderBuilder({
     }
   };
 
+  useEffect(() => {
+    if (status === "sent") document.getElementById("order-confirmation")?.focus();
+  }, [status]);
+
   const reset = () => {
     photos.forEach((p) => URL.revokeObjectURL(p.url));
     setPhotos([]);
+    setName("");
+    setPhone("");
+    setFacebook("");
+    setAddress("");
+    setReference("");
+    setPhotoError(false);
     setNotes("");
     setStatus("idle");
   };
@@ -218,7 +251,7 @@ export function OrderBuilder({
       <div className="min-w-0 lg:col-span-7">
         {heading}
 
-        <div className="mt-8 space-y-7 sm:mt-10">
+        <div hidden={status === "sent"} inert={status === "sending"} className="mt-8 space-y-7 sm:mt-10">
           {hasCart ? (
             /* items from the cart */
             <div>
@@ -298,7 +331,7 @@ export function OrderBuilder({
                       <img src={p.url} alt="" className="size-full object-cover" />
                       <button
                         type="button"
-                        onClick={() => removePhoto(p.id)}
+                        onClick={() => { removePhoto(p.id); setPhotoError(false); }}
                         aria-label={labels.removePhoto}
                         className="absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-espresso/75 text-ivory backdrop-blur-sm transition-colors hover:bg-espresso"
                       >
@@ -332,9 +365,9 @@ export function OrderBuilder({
                 )}
               </ul>
             </div>
-            {errors.photos ? (
+            {errors.photos || photoError ? (
               <p role="alert" className="mt-2 text-[12px] font-semibold text-rose-deep">
-                {labels.photosRequired}
+                {photoError ? labels.photoError : labels.photosRequired}
               </p>
             ) : (
               <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-cocoa/70">
@@ -468,12 +501,13 @@ export function OrderBuilder({
             </div>
 
             {status === "sent" ? (
-              <m.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="px-6 py-8 text-center" role="status">
+              <m.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="px-6 py-8 text-center" id="order-confirmation" tabIndex={-1} role="status">
                 <span className="mx-auto grid size-14 place-items-center rounded-full bg-blush text-rose-deep">
                   <Heart className="size-6" />
                 </span>
                 <p className="mt-3 font-display text-2xl font-semibold text-espresso [:lang(ka)_&]:text-xl">{labels.successTitle}</p>
                 <p className="mt-1.5 text-[14px] leading-relaxed text-cocoa">{labels.successText}</p>
+                {reference && <p className="mt-4 rounded-xl bg-cream p-3 text-sm text-espresso">{labels.reference}<br /><strong className="select-all font-mono">{reference}</strong></p>}
                 <button type="button" onClick={reset} className="link-quiet mt-2 text-[14px]">
                   {labels.successAgain}
                 </button>

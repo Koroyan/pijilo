@@ -1,6 +1,8 @@
 import "server-only";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { all, nowIso, one, run } from "./db";
+import { uploadsDir, all, nowIso, one, run } from "./db";
 import { saveImage } from "./uploads";
 
 /** Personalized figurine requests sent from the website's order form. */
@@ -46,11 +48,7 @@ export async function saveRequest(input: {
   try {
     const saved: string[] = [];
     for (const p of input.photos) {
-      try {
-        saved.push(await saveImage(p, `requests/${id}`));
-      } catch {
-        /* skip a broken photo */
-      }
+      saved.push(await saveImage(p, `requests/${id}`));
     }
     const now = nowIso();
     run(
@@ -73,12 +71,13 @@ export async function saveRequest(input: {
     );
     return id;
   } catch (error) {
+    await rm(path.join(/* turbopackIgnore: true */ uploadsDir, "requests", id), { recursive: true, force: true }).catch(() => {});
     console.error("[requests] could not save:", (error as Error).message);
     return null;
   }
 }
 
-export function listRequests(opts: { status?: string; q?: string; limit?: number }) {
+export function listRequests(opts: { status?: string; q?: string; limit?: number; offset?: number }) {
   const where = ["1=1"];
   const params: (string | number)[] = [];
   if (opts.status && opts.status !== "all") {
@@ -90,7 +89,7 @@ export function listRequests(opts: { status?: string; q?: string; limit?: number
     where.push("(id LIKE ? OR name LIKE ? OR phone LIKE ? OR notes LIKE ?)");
     params.push(q, q, q, q);
   }
-  return all<RequestRow>(`SELECT * FROM requests WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT ?`, ...params, opts.limit ?? 100);
+  return all<RequestRow>(`SELECT * FROM requests WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, ...params, opts.limit ?? 100, opts.offset ?? 0);
 }
 
 export const getRequest = (id: string) => one<RequestRow>("SELECT * FROM requests WHERE id = ?", id) ?? null;

@@ -7,7 +7,23 @@ Built with Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Motion and Lucid
 
 ## Run it locally
 
-Requires Node.js 20 or newer.
+Use Node.js 24 (the server uses node:sqlite).
+
+### Local preview on Windows
+
+Extract a clean checkout, install Node.js 24 and run `START.cmd`. The first run installs packages.
+On other platforms use `npm ci` and `npm run preview`. The preview opens at http://127.0.0.1:3010/ka.
+Use http://127.0.0.1:3010/admin with the password in `data/preview/local-password.txt`. No username is needed.
+The launcher creates a new random password if that file is missing. Keep the file private.
+Preview data stays in `data/preview`. Telegram is disabled and Flitt runs in test mode.
+Use a clean checkout without live environment files. Never use preview passwords in production.
+
+When both hero images are missing the landing page shows a labelled AI sample pair from `public/samples`.
+Upload both real pictures in the admin panel to replace them. Fonts are served locally.
+The confirmation displays a searchable reference for requests saved to SQLite.
+The admin request list supports paging and keeps the search when filtering by status.
+
+### Development
 
 ```bash
 npm install
@@ -18,6 +34,7 @@ Production check:
 
 ```bash
 npm run build
+npm run test:orders      # temporary database, isolated server, no Telegram
 npm start
 ```
 

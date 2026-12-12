@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Manrope, Noto_Sans_Georgian, Noto_Serif_Georgian, Oswald } from "next/font/google";
+
 import { notFound } from "next/navigation";
 import { activeSocials, site } from "@/config/site";
 import { getDictionary } from "@/i18n";
@@ -10,24 +10,6 @@ import { MotionProvider } from "@/components/MotionProvider";
 import { productImages } from "@/lib/images";
 import "../globals.css";
 import { ignoreExtensionErrors } from "@/lib/dev/ignore-extension-errors";
-
-const manrope = Manrope({ subsets: ["latin", "cyrillic"], variable: "--font-manrope", display: "swap" });
-const notoSansGeorgian = Noto_Sans_Georgian({ subsets: ["georgian"], variable: "--font-noto-sans-georgian", display: "swap" });
-const cormorant = Cormorant_Garamond({
-  subsets: ["latin", "cyrillic"],
-  weight: ["500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-cormorant",
-  display: "swap",
-});
-// Condensed poster type for the Vallejo market (not preloaded on the other pages).
-const oswald = Oswald({ subsets: ["latin", "cyrillic"], weight: ["500", "600", "700"], variable: "--font-oswald", display: "swap", preload: false });
-const notoSerifGeorgian = Noto_Serif_Georgian({
-  subsets: ["georgian"],
-  weight: ["600"],
-  variable: "--font-noto-serif-georgian",
-  display: "swap",
-});
 
 // No `dynamicParams = false` here: it would apply to every page below and turn all market product pages
 // (rendered on first visit) into 404s. Unknown languages still get a 404 from notFound() in the layout.
@@ -97,7 +79,6 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   return (
     <html
       lang={localeMeta[locale].htmlLang}
-      className={`${manrope.variable} ${notoSansGeorgian.variable} ${cormorant.variable} ${notoSerifGeorgian.variable} ${oswald.variable}`}
     >
       {process.env.NODE_ENV === "development" && (
         <head>

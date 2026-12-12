@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "../fonts.css";
+
 
 /* PIJILO admin panel — calm neutral UI with the logo's blue as the action color. */
 @theme {

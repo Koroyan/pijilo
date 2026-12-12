@@ -17,6 +17,7 @@ const minPrice = Math.min(...site.sizes.map((s) => s.price));
 
 export function Hero({ dict, images }: HeroProps) {
   const t = dict.hero;
+  const example = !images.figurine.src && !images.photo.src;
   const ph = dict.placeholder.label;
   const followers = site.socialProof.facebookFollowers;
   const trust = followers ? [...t.trust, fill(t.followers, { count: followers })] : t.trust;
@@ -29,7 +30,7 @@ export function Hero({ dict, images }: HeroProps) {
         <div className="absolute -left-[15%] top-[35%] h-[45vh] w-[45vh] rounded-full bg-cream blur-3xl" />
       </div>
 
-      <div className="mx-auto grid max-w-[1240px] items-center gap-y-7 px-4 pb-14 pt-4 sm:gap-y-8 sm:px-6 sm:pt-6 md:pb-20 md:pt-10 lg:min-h-[calc(100svh-76px)] lg:grid-cols-12 lg:gap-x-10 lg:px-10 lg:pb-16 lg:pt-6">
+      <div className="mx-auto grid max-w-[1240px] items-center gap-y-7 px-4 pb-14 pt-4 sm:gap-y-8 sm:px-6 sm:pt-6 md:pb-20 md:pt-10 lg:min-h-[min(760px,calc(100svh-76px))] lg:grid-cols-12 lg:gap-x-10 lg:px-10 lg:pb-16 lg:pt-6">
         {/* ── Copy ── */}
         <div className="relative z-10 min-w-0 lg:col-span-6 lg:pr-4">
           {site.seasonal.enabled && (
@@ -54,13 +55,13 @@ export function Hero({ dict, images }: HeroProps) {
             <span className="hidden sm:inline">{t.lead}</span>
           </p>
 
-          <div className="intro-rise mt-6 flex flex-col items-stretch gap-3 sm:mt-9 sm:flex-row sm:items-center sm:gap-5" style={{ ["--d" as string]: "440ms" }}>
-            <OrderButton label={t.primary} href="#order" className="w-full justify-between sm:w-auto" />
+          <div className="intro-rise mt-6 flex flex-col items-stretch gap-3 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4" style={{ ["--d" as string]: "440ms" }}>
+            <OrderButton label={t.primary} href="#order" className="w-full shrink-0 justify-between sm:w-auto" />
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:justify-start">
-              <span className="nums inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-paper px-3 py-2 text-[12.5px] font-semibold text-espresso shadow-soft ring-1 ring-cocoa/10 sm:px-3.5 sm:text-[13px]">
+              <a href="#prices" className="nums inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-paper px-3 py-2 text-[12.5px] font-semibold text-espresso shadow-soft ring-1 ring-cocoa/10 sm:px-3.5 sm:text-[13px]">
                 <Heart className="size-2.5 text-rose" />
                 {fill(t.priceFrom, { price: formatPrice(minPrice) })}
-              </span>
+              </a>
               <a href="#gallery" className="link-quiet text-[13px] min-[380px]:text-[14px]">
                 {t.secondary}
                 <ArrowDown className="size-4" strokeWidth={1.8} />
@@ -91,12 +92,13 @@ export function Hero({ dict, images }: HeroProps) {
               style={{ ["--d" as string]: "100ms" }}
             />
             {/* main figurine in arch */}
-            <div className="arch intro-unveil absolute right-[7%] top-0 h-[90%] w-[62%] overflow-hidden shadow-lift ring-1 ring-cocoa/5 sm:right-[12%] sm:w-[48%] lg:right-[7%] lg:w-[62%]">
+            <div className={`${example ? "rounded-[2rem] intro-fade" : "arch intro-unveil"} absolute right-[7%] top-0 h-[90%] w-[62%] overflow-hidden shadow-lift ring-1 ring-cocoa/5 sm:right-[12%] sm:w-[48%] lg:right-[7%] lg:w-[62%]`}>
               <Photo
-                image={images.figurine}
+                image={example ? { ...images.figurine, src: "/samples/model.webp", alt: t.example + " · " + t.figurineLabel } : images.figurine}
+                imgClassName={example ? "object-[41%_center]" : ""}
                 placeholderLabel={ph}
                 priority
-                sizes="(min-width: 1024px) 340px, (min-width: 640px) 280px, 62vw"
+                sizes={example ? "(min-width: 1024px) 900px, (min-width: 640px) 720px, 145vw" : "(min-width: 1024px) 340px, (min-width: 640px) 280px, 62vw"}
                 className="h-full w-full"
                 tone="cream"
               />
@@ -104,25 +106,25 @@ export function Hero({ dict, images }: HeroProps) {
 
             {/* polaroid with the original photo */}
             <figure
-              className="polaroid intro-settle absolute bottom-[6%] left-[1%] w-[39%] sm:left-[8%] sm:w-[30%] lg:left-0 lg:w-[39%]"
+              className="polaroid intro-settle absolute bottom-[6%] left-[1%] w-[32%] sm:left-[8%] sm:w-[30%] lg:left-0 lg:w-[33%]"
               style={{ ["--r" as string]: "-6deg", ["--d" as string]: "650ms" }}
             >
               <Photo
-                image={images.photo}
+                image={example ? { ...images.photo, src: "/samples/photo.webp", alt: t.example + " · " + t.photoLabel } : images.photo}
                 placeholderLabel={ph}
                 sizes="(min-width: 1024px) 220px, 40vw"
                 className="aspect-square w-full rounded-[2px]"
                 tone="blush"
               />
               <figcaption className="py-2.5 text-center font-display text-[15px] italic text-cocoa [:lang(ka)_&]:not-italic [:lang(ka)_&]:text-[12px] sm:py-3 sm:text-lg">
-                {t.photoLabel}
+                {example ? t.example : t.photoLabel}
               </figcaption>
             </figure>
 
             {/* hand-drawn arrow photo → figurine */}
-            <div className="absolute bottom-[34%] left-[26%] w-[26%] text-cocoa/70 sm:left-[29%] sm:w-[20%] lg:left-[25%] lg:w-[26%]">
+            <div className="absolute bottom-[41%] left-[11%] w-[21%] text-cocoa/70 sm:left-[18%] sm:w-[20%] lg:left-[12%] lg:w-[20%]">
               <CurlyArrow drawClass="intro-draw" className="w-full -rotate-[18deg]" />
-              <span className="intro-fade absolute -top-6 left-[30%] whitespace-nowrap font-display text-[15px] italic text-rose-deep [:lang(ka)_&]:not-italic [:lang(ka)_&]:text-[12px] sm:text-lg" style={{ ["--d" as string]: "1500ms" }}>
+              <span className="intro-fade absolute -top-6 left-0 whitespace-nowrap font-display text-[15px] italic text-rose-deep [:lang(ka)_&]:not-italic [:lang(ka)_&]:text-[12px] sm:text-lg" style={{ ["--d" as string]: "1500ms" }}>
                 {t.figurineLabel}
               </span>
             </div>

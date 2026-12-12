@@ -21,10 +21,11 @@ function fromB64url(s: string) {
 }
 
 export function sessionSecret(): string | null {
-  const explicit = process.env.ADMIN_SESSION_SECRET;
-  if (explicit && explicit.length >= 16) return explicit;
   const pw = process.env.ADMIN_PASSWORD;
-  return pw ? `pijilo-admin-v1:${pw}` : null;
+  if (!pw || pw.length < 8) return null;
+  const explicit = process.env.ADMIN_SESSION_SECRET;
+  if (explicit && explicit.length >= 16) return JSON.stringify(["pijilo-admin-v2", explicit, pw]);
+  return `pijilo-admin-v1:${pw}`;
 }
 
 async function hmac(secret: string, data: string) {
@@ -42,7 +43,8 @@ export async function signSession(): Promise<string | null> {
 export async function verifySession(token: string | undefined | null): Promise<boolean> {
   const secret = sessionSecret();
   if (!secret || !token) return false;
-  const [payload, sig] = token.split(".");
+  const [payload, sig, extra] = token.split(".");
+  if (extra !== undefined) return false;
   if (!payload || !sig) return false;
   const expected = await hmac(secret, payload);
   let given: Uint8Array;

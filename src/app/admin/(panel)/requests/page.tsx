@@ -11,10 +11,19 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const status = sp.status ?? "all";
   const q = sp.q ?? "";
-  const rows = listRequests({ status, q });
+  const page = Math.max(1, Math.min(100000, Math.trunc(Number(sp.page)) || 1));
+  const size = 30;
+  const result = listRequests({ status, q, limit: size + 1, offset: (page - 1) * size });
+  const rows = result.slice(0, size);
   const counts = requestCounts();
   const all = Object.values(counts).reduce((s, n) => s + (n ?? 0), 0);
-  const href = (s: string) => `/admin/requests${s !== "all" ? `?status=${s}` : ""}`;
+  const href = (s: string, n = 1) => {
+    const params = new URLSearchParams();
+    if (s !== "all") params.set("status", s);
+    if (q) params.set("q", q);
+    if (n > 1) params.set("page", String(n));
+    return "/admin/requests" + (params.size ? "?" + params : "");
+  };
 
   return (
     <>
@@ -65,7 +74,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                         {items.map((i) => `${i.title} ${i.variant}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ")}
                       </span>
                       <span className="nums block text-[12px] text-muted">
-                        {fmtDateTime(r.created_at)} · {photos.length} ფოტო · {r.phone}
+                        {r.id} · {fmtDateTime(r.created_at)} · {photos.length} ფოტო · {r.phone}
                       </span>
                     </span>
                     <span className="nums hidden text-[14px] font-bold sm:block">
@@ -78,9 +87,15 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
             })}
           </ul>
         ) : (
-          <Empty icon={<Gift className="size-5" />} title="მოთხოვნები ჯერ არ არის" text="როცა ვინმე საიტზე ფიგურას შეუკვეთავს (ფოტოებით), აქ გამოჩნდება და Telegram-შიც მოგივა." />
+          <Empty icon={<Gift className="size-5" />} title="მოთხოვნა ვერ მოიძებნა" text="სცადე სხვა სიტყვა ან შეცვალე ფილტრი." />
         )}
       </div>
+      <nav className="mt-4 flex flex-wrap items-center gap-3 text-sm" aria-label="გვერდები">
+        {(q || status !== "all") && <Link href="/admin/requests" className="a-btn">ფილტრების გასუფთავება</Link>}
+        {page > 1 && <Link className="a-btn" href={href(status, page - 1)}>← წინა</Link>}
+        {(page > 1 || result.length > size) && <span>გვერდი {page}</span>}
+        {result.length > size && <Link className="a-btn" href={href(status, page + 1)}>შემდეგი →</Link>}
+      </nav>
     </>
   );
 }

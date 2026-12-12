@@ -1,0 +1,7 @@
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/noto-sans-georgian";
+
+:root {
+  --font-manrope: "Manrope Variable";
+  --font-noto-sans-georgian: "Noto Sans Georgian Variable";
+}

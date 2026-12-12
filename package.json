@@ -10,9 +10,14 @@
     "telegram:setup": "node scripts/telegram-setup.mjs",
     "market:import": "python scripts/vallejo/import.py && python -P scripts/vallejo/charts.py && node scripts/vallejo/images.mjs",
     "market:photos": "node scripts/vallejo/images.mjs",
-    "postinstall": "node scripts/copy-zxing.mjs"
+    "postinstall": "node scripts/copy-zxing.mjs",
+    "preview": "node scripts/preview.mjs",
+    "test:orders": "node scripts/test-orders.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/noto-sans-georgian": "^5.3.2",
+    "@fontsource-variable/oswald": "^5.3.1",
     "barcode-detector": "^3.2.4",
     "lucide-react": "^1.59.0",
     "motion": "^14.3.0",

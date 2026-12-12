@@ -1,3 +1,5 @@
+import { MAX_PHOTOS, PHOTO_BYTES, validPhone } from "@/lib/order-input";
+import { isImageFile } from "@/lib/server/uploads";
 import { NextResponse } from "next/server";
 import { parseCart, priceCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
@@ -8,8 +10,7 @@ import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/teleg
 
 export const runtime = "nodejs";
 
-const MAX_PHOTOS = 6;
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
 const CHANNELS = { whatsapp: "WhatsApp", telegram: "Telegram", messenger: "Messenger" } as const;
 
 const text = (form: FormData, key: string, max: number) => String(form.get(key) ?? "").trim().slice(0, max);
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
   }
 
+  if (Number(request.headers.get("content-length")) > MAX_PHOTOS * PHOTO_BYTES + 65536) {
+    return NextResponse.json({ ok: false, error: "invalid_photos" }, { status: 413 });
+  }
   let form: FormData;
   try {
     form = await request.formData();
@@ -46,7 +50,7 @@ export async function POST(request: Request) {
   const notes = text(form, "notes", 500);
   const locale = text(form, "locale", 2).toUpperCase() || "KA";
   const channelKey = text(form, "channel", 12) as keyof typeof CHANNELS;
-  const channel = CHANNELS[channelKey] ?? null;
+  const channel = Object.hasOwn(CHANNELS, channelKey) ? CHANNELS[channelKey] : null;
 
   // Prices always come from the catalog on the server, never from the browser.
   let rawItems: unknown = [];
@@ -57,15 +61,34 @@ export async function POST(request: Request) {
   }
   const cart = priceCart(parseCart(rawItems));
 
-  const photos = form
-    .getAll("photos")
-    .filter((p): p is File => p instanceof File && p.size > 0 && p.size <= MAX_PHOTO_BYTES && p.type.startsWith("image/"))
-    .slice(0, MAX_PHOTOS);
-
-  if (cart.lines.length === 0) return NextResponse.json({ ok: false, error: "items_required" }, { status: 400 });
+  if (!cart.lines.length || !Array.isArray(rawItems) || rawItems.length !== cart.lines.length ||
+      cart.lines.some(({ item }, i) => item.qty !== rawItems[i].qty)) {
+    return NextResponse.json({ ok: false, error: "items_required" }, { status: 400 });
+  }
   if (!name) return NextResponse.json({ ok: false, error: "name_required" }, { status: 400 });
-  if (phone.replace(/\D/g, "").length < 6) return NextResponse.json({ ok: false, error: "phone_required" }, { status: 400 });
-  if (photos.length === 0) return NextResponse.json({ ok: false, error: "photos_required" }, { status: 400 });
+  if (!validPhone(phone)) return NextResponse.json({ ok: false, error: "phone_required" }, { status: 400 });
+
+  // Decode every attachment before accepting the order. Re-encode to strip EXIF and
+  // keep both the stored copy and Telegram album in a known, consistent format.
+  const attachments = form.getAll("photos");
+  const invalid = () => NextResponse.json({ ok: false, error: "invalid_photos" }, { status: 400 });
+  if (!attachments.length || attachments.length > MAX_PHOTOS) return invalid();
+  const photos: File[] = [];
+  const sharp = (await import("sharp")).default;
+  for (const photo of attachments) {
+    if (!isImageFile(photo) || photo.size > PHOTO_BYTES) return invalid();
+    try {
+      const source = sharp(Buffer.from(await photo.arrayBuffer()), { limitInputPixels: 48_000_000 });
+      const meta = await source.metadata();
+      if (!["jpeg", "webp", "png", "gif", "heif"].includes(meta.format ?? "")) return invalid();
+      const bytes = await source.rotate().resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true })
+        .flatten({ background: "white" }).jpeg({ quality: 94 }).toBuffer();
+      if (bytes.length > PHOTO_BYTES) return invalid();
+      photos.push(new File([new Uint8Array(bytes)], `photo-${photos.length + 1}.jpg`, { type: "image/jpeg" }));
+    } catch {
+      return invalid();
+    }
+  }
 
   // Quick-reply link for the owner, based on the customer's preferred channel.
   const digits = intlDigits(phone);
@@ -116,17 +139,17 @@ export async function POST(request: Request) {
 
   // 2) Telegram notification with the photos.
   if (!telegramConfigured()) {
-    return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+    return saved ? NextResponse.json({ ok: true, reference: saved }) : NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
   }
   try {
     const text = [saved ? `№ <code>${saved}</code>` : null, ...lines, saved ? adminLink(`/admin/requests/${encodeURIComponent(saved)}`) : null]
       .filter(Boolean)
       .join("\n");
     await sendOrderToTelegram(text, photos);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, reference: saved });
   } catch (error) {
     console.error("[order] telegram delivery failed:", (error as Error).message);
     // Saved in the admin panel — the customer's order is not lost.
-    return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 502 });
+    return saved ? NextResponse.json({ ok: true, reference: saved }) : NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 502 });
   }
 }
