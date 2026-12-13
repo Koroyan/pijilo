@@ -158,6 +158,32 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (day, step)
   );
   `,
+  // 4 — Custom 3D. The worker is independent of a browser session.
+  `
+  CREATE TABLE IF NOT EXISTS bust_jobs (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    spec TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    stage TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    models INTEGER NOT NULL DEFAULT 0,
+    problem TEXT,
+    reference TEXT UNIQUE,
+    price REAL,
+    mm TEXT,
+    due INTEGER NOT NULL DEFAULT 0,
+    lease INTEGER NOT NULL DEFAULT 0,
+    task TEXT,
+    submitted INTEGER,
+    approved INTEGER,
+    adjustments INTEGER NOT NULL DEFAULT 0,
+    polling_errors INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS bust_queue ON bust_jobs(stage,due);
+  CREATE INDEX IF NOT EXISTS bust_owner ON bust_jobs(owner,created);
+  CREATE TABLE IF NOT EXISTS bust_usage(day TEXT PRIMARY KEY, portraits INTEGER NOT NULL);
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

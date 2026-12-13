@@ -18,6 +18,9 @@ const env = {
   ADMIN_PASSWORD: password,
   ADMIN_SESSION_SECRET: "",
   TELEGRAM_BOT_TOKEN: "",
+  BUST_AI_ENABLED: "false",
+  OPENAI_API_KEY: "",
+  TRIPO_API_KEY: "",
   TELEGRAM_CHAT_ID: "",
   FLITT_MERCHANT_ID: "",
   FLITT_TEST_MODE: "true",
@@ -26,7 +29,7 @@ const env = {
   NEXT_PUBLIC_SITE_URL: url,
   NEXT_TELEMETRY_DISABLED: "1",
 };
-console.log("PIJILO preview", url + "/ka", "\nAdmin", url + "/admin", "\nLocal password saved in", file);
+console.log("PIJILO preview", url + "/ka", "\nCustom 3D", url + "/ka/custom-3d", "\nAdmin", url + "/admin", "\nLocal password saved in", file);
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", String(port)], { env, stdio: "inherit" });
 server.on("exit", code => { process.exitCode = code ?? 1; });
 if (process.platform === "win32") {

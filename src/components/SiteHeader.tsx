@@ -26,7 +26,7 @@ type HeaderLabels = {
   home: string;
 };
 
-export type HeaderPage = "home" | "shop" | "order" | "market" | "info";
+export type HeaderPage = "custom" | "home" | "shop" | "order" | "market" | "info";
 
 const SECTIONS = ["gallery", "process", "prices"] as const;
 
@@ -55,7 +55,7 @@ export function SiteHeader({
 
   const onHome = page === "home";
   const prefix = onHome ? "" : `/${locale}`;
-  const orderHref = page === "home" || page === "order" ? "#order" : `/${locale}/order#order`;
+  const orderHref = page === "custom" ? "#studio" : page === "home" || page === "order" ? "#order" : `/${locale}/order#order`;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -101,6 +101,7 @@ export function SiteHeader({
 
   const links = [
     { id: "shop", href: `/${locale}/shop`, label: labels.shop, active: page === "shop" },
+    { id: "custom", href: `/${locale}/custom-3d`, label: "Custom 3D", active: page === "custom" },
     { id: "market", href: `/${locale}/market`, label: labels.market, active: page === "market" },
     ...SECTIONS.map((id) => ({
       id,
@@ -131,8 +132,8 @@ export function SiteHeader({
               <li key={link.id} className={link.id === "process" ? "hidden xl:block" : undefined}>
                 <a
                   href={link.href}
-                  aria-current={link.active ? (link.id === "shop" || link.id === "market" ? "page" : "location") : undefined}
-                  className={`group relative inline-flex min-h-11 items-center px-3 text-[14px] font-medium transition-colors duration-300 hover:text-espresso xl:px-4 ${
+                  aria-current={link.active ? (link.id === "shop" || link.id === "custom" || link.id === "market" ? "page" : "location") : undefined}
+                  className={`group relative inline-flex min-h-11 items-center px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-300 hover:text-espresso xl:px-3 xl:text-[14px] ${
                     link.active ? "text-espresso" : "text-cocoa"
                   }`}
                 >

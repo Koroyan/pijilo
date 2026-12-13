@@ -47,6 +47,8 @@ const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", pn
 
 /** Reads an uploaded file safely (no path tricks). Returns null if missing. */
 export async function readUpload(rel: string): Promise<{ data: Buffer; type: string } | null> {
+  // Validate each segment before normalization so a public media path stays in its original folder.
+  if (rel.split(/[\\/]/).some(part => !part || part === "." || part === "..")) return null;
   const clean = path.normalize(rel).replace(/^([/\\])+/, "");
   if (clean.includes("..")) return null;
   const full = path.join(/* turbopackIgnore: true */ uploadsDir, clean);

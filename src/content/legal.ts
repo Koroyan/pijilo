@@ -229,12 +229,27 @@ export const legalPages: Record<LegalSlug, Page> = {
         ],
       },
       {
+        h: { ka: "Custom 3D ბიუსტები", en: "Custom 3D busts", ru: "Бюсты Custom 3D" },
+        p: [
+          {
+            ka: "ატვირთე ფოტოები მხოლოდ გამოსახული ადამიანების ნებართვით. ავტომატური გენერაციის არჩევისას ფოტოებს და დიზაინის მითითებებს ვუგზავნით OpenAI-ს. ხედების დამტკიცების შემდეგ Tripo-ს ვუგზავნით გენერირებულ სურათებს. ხელით დამუშავების არჩევისას ამ სერვისებს მონაცემებს არ ვუგზავნით.",
+            en: "Upload photos with permission from everyone shown. For automatic generation we send your photos and design instructions to OpenAI. We send generated images to Tripo after you approve the views. Manual requests skip both services.",
+            ru: "Загружайте фото с разрешения всех изображённых людей. При автоматической генерации мы передаём фото и пожелания по дизайну в OpenAI. После вашего одобрения ракурсов мы отправляем полученные изображения в Tripo. При ручной обработке данные этим сервисам не передаются.",
+          },
+          {
+            ka: "აუცილებელი ქუქი-ფაილი 24 საათით გაძლევს წვდომას შენს პროექტზე. 24 საათზე ძველ შეუკვეთავ მონახაზებს სერვერი პერიოდულად შლის. შეკვეთის ფაილებს სახელოსნო ინახავს დახურულად.",
+            en: "An essential cookie gives you access to your project for 24 hours. Our server periodically clears unsubmitted drafts older than 24 hours. The studio stores order files privately.",
+            ru: "Необходимый cookie даёт доступ к проекту на 24 часа. Сервер периодически удаляет неоформленные черновики старше 24 часов. Файлы заказов хранятся в закрытом доступе.",
+          },
+        ],
+      },
+      {
         h: { ka: "ქუქი-ფაილები", en: "Cookies", ru: "Cookies" },
         p: [
           {
-            ka: "ვიყენებთ მხოლოდ აუცილებელ მონაცემებს შენს ბრაუზერში — კალათის შესანახად და არჩეული ენის დასამახსოვრებლად. სარეკლამო თვალთვალს არ ვიყენებთ.",
-            en: "We only store what the site needs in your browser — your cart and chosen language. We do not use advertising trackers.",
-            ru: "Мы храним в браузере только необходимое — корзину и выбранный язык. Рекламные трекеры не используются.",
+            ka: "ვიყენებთ მხოლოდ აუცილებელ მონაცემებს შენს ბრაუზერში — კალათის, პროექტისა და არჩეული ენის შესანახად. სარეკლამო თვალთვალს არ ვიყენებთ.",
+            en: "We only store what the site needs in your browser — your cart, project and chosen language. We do not use advertising trackers.",
+            ru: "Мы храним в браузере только необходимое — корзину, проект и выбранный язык. Рекламные трекеры не используются.",
           },
           {
             ka: "მარკეტის ასორტიმენტის გასაუმჯობესებლად ანონიმურად ვითვლით, რომელ პროდუქტს ათვალიერებენ, რას ამატებენ კალათაში და რას ეძებენ — მხოლოდ ჯამურ რიცხვებს, ქუქი-ფაილების, IP მისამართისა და პირადი მონაცემების გარეშე. ბრაუზერში „Do Not Track“ ჩართვის შემთხვევაში არაფერი ითვლება.",

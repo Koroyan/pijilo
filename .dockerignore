@@ -4,8 +4,9 @@ node_modules
 .claude
 data
 vallejo
-.env*.local
-.env.production
+.env
+.env.*
+!.env.example
 *.tsbuildinfo
 scripts/vallejo/.cache
 __pycache__

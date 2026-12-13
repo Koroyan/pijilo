@@ -4,4 +4,6 @@ export async function register() {
   if (process.env.NEXT_PHASE === "phase-production-build") return; // `next build` workers: no bot
   const { startBot } = await import("./lib/server/bot-runner");
   startBot();
+  const { startBustWorker } = await import("./lib/bust/worker");
+  startBustWorker();
 }

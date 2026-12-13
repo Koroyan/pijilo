@@ -1,3 +1,5 @@
+import { BustFiles } from "@/components/admin/BustFiles";
+import { requireAdmin } from "@/lib/admin/auth";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Download, MessageCircle, Phone, Send } from "lucide-react";
@@ -10,6 +12,7 @@ import { Badge, Card, PageHeader } from "@/components/admin/ui";
 export const metadata: Metadata = { title: "ფიგურის მოთხოვნა" };
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const r = getRequest(decodeURIComponent(id));
   if (!r) notFound();
@@ -52,6 +55,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
             )}
           </Card>
 
+          {r.id.startsWith("3D-") && <BustFiles reference={r.id} />}
           <Card title="შეკვეთა">
             <ul className="space-y-2 text-[14px]">
               {items.map((it, i) => (

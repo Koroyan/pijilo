@@ -10,6 +10,7 @@ export const revalidate = 86400;
 export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     { path: "", priority: 1, freq: "weekly" as const },
+    { path: "/custom-3d", priority: 0.9, freq: "weekly" as const },
     { path: "/shop", priority: 0.9, freq: "weekly" as const },
     { path: "/market", priority: 0.9, freq: "daily" as const },
     { path: "/order", priority: 0.8, freq: "monthly" as const },

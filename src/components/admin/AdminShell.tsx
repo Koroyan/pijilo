@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Box,
   ChartColumn,
   ExternalLink,
   Gift,
@@ -29,6 +30,7 @@ const NAV = [
   { href: "/admin", label: "მთავარი", Icon: LayoutDashboard, exact: true },
   { href: "/admin/orders", label: "შეკვეთები", Icon: Receipt, count: "orders" as const },
   { href: "/admin/requests", label: "ფიგურების მოთხოვნები", short: "მოთხოვნები", Icon: Gift, count: "requests" as const },
+  { href: "/admin/custom-3d", label: "Custom 3D", Icon: Box },
   { href: "/admin/products", label: "პროდუქტები", Icon: Package, count: "low" as const },
   { href: "/admin/photos", label: "საიტის ფოტოები", short: "ფოტოები", Icon: Images },
   { href: "/admin/scan", label: "სკანერი და გაყიდვა", short: "სკანერი", Icon: ScanBarcode },
@@ -65,7 +67,7 @@ export function AdminShell({ counts, testMode, children }: { counts: Counts; tes
           <img src="/brand/wordmark.svg" alt="PIJILO" width={356} height={104} className="h-6 w-auto" />
           <span className="rounded-md bg-canvas px-1.5 py-0.5 text-[11px] font-bold text-muted">ადმინი</span>
         </Link>
-        <nav className="flex flex-1 flex-col gap-0.5">
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
           {NAV.map(({ href, label, Icon, exact, count }) => {
             const on = active(href, exact);
             return (
@@ -152,7 +154,7 @@ export function AdminShell({ counts, testMode, children }: { counts: Counts; tes
       {more && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="მენიუ">
           <button type="button" aria-label="დახურვა" className="absolute inset-0 bg-black/40" onClick={() => setMore(false)} />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
+          <div className="absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="mx-auto h-1 w-10 rounded-full bg-line" />
               <button type="button" onClick={() => setMore(false)} className="absolute right-3 top-3 grid size-10 place-items-center rounded-full hover:bg-canvas" aria-label="დახურვა">

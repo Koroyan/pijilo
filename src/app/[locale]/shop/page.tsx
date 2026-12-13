@@ -115,6 +115,12 @@ export default async function ShopPage({ params }: { params: Promise<{ locale: s
         {/* catalog */}
         <section aria-label={t.eyebrow} className="pb-16 sm:pb-24">
           <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-10">
+            <a href={`/${locale}/custom-3d`} className="group mb-8 flex items-center gap-5 overflow-hidden rounded-3xl bg-[#193737] pr-5 text-white">
+              <img src="/bust/couple.webp" alt="" className="size-28 object-cover sm:size-36"/>
+              <span className="flex-1"><span className="text-xs font-semibold tracking-widest text-[#c9dece]">CUSTOM 3D</span>
+              <strong className="mt-1 block text-base sm:text-2xl">{{ka:"ბიუსტი ფოტოდან",en:"Portrait busts from photos",ru:"Бюсты по фото"}[locale]}</strong></span>
+              <span className="text-2xl transition-transform group-hover:translate-x-1">→</span>
+            </a>
             <ShopGrid
               locale={locale}
               images={images}

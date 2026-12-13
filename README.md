@@ -1,6 +1,6 @@
-# PIJILO — landing page
+# PIJILO studio and shop
 
-One-page site for PIJILO / პიჭილო, personalized figurines from photos (made in Georgia).
+Storefront and studio for PIJILO / პიჭილო, personalized figurines from photos (made in Georgia).
 Georgian (default), English and Russian at `/ka`, `/en`, `/ru`.
 
 Built with Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Motion and Lucide.
@@ -37,6 +37,33 @@ npm run build
 npm run test:orders      # temporary database, isolated server, no Telegram
 npm start
 ```
+
+## Custom 3D portrait studio
+
+[Detailed Claude Code task and acceptance criteria](docs/CLAUDE-CUSTOM-3D.md)
+
+- Open `/ka/custom-3d`, `/en/custom-3d` or `/ru/custom-3d`. In Windows preview the Georgian studio is at http://127.0.0.1:3010/ka/custom-3d. The launcher intentionally turns off paid providers. You can submit a manual request and see it at http://127.0.0.1:3010/admin/custom-3d.
+- Each person has a separate group of 1–3 photos. The first should show the face straight on. The customer selects a stepped, minimal or heart base, 10/12/15 cm total height, PLA color, an optional raised inscription and design notes.
+- One AI portrait uses up to four GPT Image edit calls and, only after the customer approves, one Tripo multiview generation. Couples use two separate portrait pipelines and one shared base. Changing the preview color or repositioning a portrait on its base uses no provider credits.
+- Orders enter the studio request queue with a `3D-` reference. They await review and confirmation, with no automatic payment or print. Only the signed-in operator can download original GLBs and the full manufacturing STL. The owner of a draft can inspect the views and a reduced mesh. Any 3D preview delivered to a browser can be saved by that visitor.
+- `/admin/custom-3d` shows the usage counter and orders. Open an order to see the references, available views, models, dimensions, color, inscription and contact details. If Telegram is configured, the notification links to this panel without attaching customer images.
+
+### Enable a paid pilot on your server
+
+1. Use a long-running Node.js 24 process with a private writable persistent volume mounted as `DATA_DIR`. Back up the whole existing volume before deploying. The first server start migrates SQLite automatically. Use one app instance with the volume on local disk. The queue runs in the Node instrumentation hook. Static hosting and short-lived request functions cannot run this worker. Keep the project root as the working directory with `scripts/bust-mesh.mjs`, runtime fonts and dependencies present.
+2. Set a private, strong `ADMIN_PASSWORD` in the server environment and use HTTPS. Copy only the required names from `.env.example`. Keep credentials out of the browser, Git and screenshots. Keep AI disabled while checking manual orders. The local preview password has no production role.
+3. Choose the retail prices in GEL using `BUST_PRICE_1_100`, `BUST_PRICE_1_120`, `BUST_PRICE_1_150` and the equivalent `BUST_PRICE_2_*` for couples. Empty prices mean the studio will quote. Delivery comes from shop settings. Verify available filament colors, privacy notices and fulfillment terms before accepting real orders.
+4. To test with real services, supply `OPENAI_API_KEY` and `TRIPO_API_KEY`, set `BUST_AI_ENABLED=true` and start with `BUST_DAILY_PORTRAITS=1` for one authorized portrait or `2` for a couple. The default allowance is six portraits per UTC day across the whole site. Zero blocks new AI work. The allowance counts starts, including failed or abandoned work. Set independent spending controls with each provider. Limit public traffic at your trusted proxy, overwrite incoming client-IP headers and allow multipart bodies up to 52 MiB. Individual images are at most 8 MiB, JPEG/PNG/WebP, 256 px minimum on both axes, 48 MP maximum.
+5. Run `npm ci`, `npm run lint`, `npm run build`, `npm run test:orders`, `npm run test:bust`, then `npm start`. The test scripts use isolated temporary databases. The bust suite uses local API responses and synthetic meshes. It checks the server contract and geometry path without incurring provider costs. Restart the server after changing environment values.
+6. On an authorized pilot, confirm the actual account supports `BUST_IMAGE_MODEL` and `BUST_TRIPO_MODEL`. Defaults are `gpt-image-2` and `v3.5-20261108`. Check both profiles, the rear view, portrait likeness, task costs, orientation, signed asset host and a real slicer preview. If the provider returns a different verified CDN host, add only that exact hostname to `BUST_ASSET_HOSTS`. Never add a customer-controlled host. No redirects are followed. Images are rendered sequentially and the customer must approve them before Tripo receives any view.
+
+### Files, recovery and printing
+
+- References are re-encoded, metadata stripped and stored under `DATA_DIR/uploads/busts/<job-id>` with the views and meshes. A private same-browser cookie lasts 24 hours. Unordered inactive drafts expire after 24 hours and are swept hourly while the server is running. This applies to local files. Review provider retention separately. Submitted orders are retained for fulfillment. Use a studio retention policy and handle deletion requests in both the database and private files.
+- The small admin backup ZIP contains the database and public shop photos. **Back up the private uploads separately.** Use a consistent volume snapshot or stop the app before copying the entire data directory. Protect backups like the original data.
+- Jobs persist through page refreshes. An expired lease with an uncertain charge is marked for review. Check the provider dashboard before initiating any new paid attempt. `mesh_review` indicates that the input needs inspection. Preserve any available source GLB. The customer may request manual handling even after generation fails.
+- Tripo runs without texture or PBR. The local mesh process expects a self-contained Y-up GLB, rotates the requested X-forward output toward the plate front, cuts the lower 4%, adds a geometric base, mounts and optional font outlines, then checks connectedness, volume, selected height and a 245 mm footprint limit. Wide pairs may use slightly taller mounts. The viewer supports 90° adjustments per portrait before ordering. Unsupported, broken, detached or oversized geometry needs manual work.
+- Always inspect the full STL in Bambu Studio in millimetres. Confirm likeness, both profile directions, the plate contact, bridges, base connection, wall and letter thickness, overhangs, supports and the actual sliced layers. A connected mesh cannot guarantee a good physical print. No printer integration is enabled.
 
 ## What to edit, and where
 
