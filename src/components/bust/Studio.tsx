@@ -559,11 +559,11 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
   return (
     <div className="b-studio" id="studio">
       <div className="b-top">
-        <a href={"/" + locale + "/shop"}>
+        <a href={"/" + locale + "/custom-3d"}>
           <ArrowLeft size={15} />
-          {t("3D მაღაზია", "3D shop", "3D-магазин")}
+          Personalized 3D
         </a>
-        <span>/</span> Custom 3D
+        <span>/</span> {t("3D ბიუსტი", "3D bust", "3D-бюст")}
       </div>
       <div className="b-shell">
         <div className="b-stage">

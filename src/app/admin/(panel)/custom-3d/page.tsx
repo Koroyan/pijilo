@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         title="Custom 3D"
         subtitle="პერსონალური ბიუსტები"
         actions={
-          <Link href="/ka/custom-3d" className="a-btn-ghost">
+          <Link href="/ka/custom-3d/bust" className="a-btn-ghost">
             სტუდიის ნახვა ↗
           </Link>
         }

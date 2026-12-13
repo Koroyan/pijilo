@@ -101,7 +101,7 @@ export function SiteHeader({
 
   const links = [
     { id: "shop", href: `/${locale}/shop`, label: labels.shop, active: page === "shop" },
-    { id: "custom", href: `/${locale}/custom-3d`, label: "Custom 3D", active: page === "custom" },
+    { id: "custom", href: `/${locale}/custom-3d`, label: "Personalized 3D", active: page === "custom" },
     { id: "market", href: `/${locale}/market`, label: labels.market, active: page === "market" },
     ...SECTIONS.map((id) => ({
       id,

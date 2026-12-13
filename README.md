@@ -38,11 +38,25 @@ npm run test:orders      # temporary database, isolated server, no Telegram
 npm start
 ```
 
+## Personalized 3D
+
+`/ka/custom-3d` (also `/en`, `/ru`) is the hub for everything made from the customer's own photo: the 3D bust (`/custom-3d/bust`), String Art (`/custom-3d/string-art`) and the PIJILO figurine (`/order`). New products get a card there.
+
+## String Art
+
+A photo becomes one continuous thread between hundreds of numbered pins on a 3D-printed frame. No AI and no paid service: everything is computed by `src/lib/string-art/engine.ts`, the same file in the browser (live preview), the server and `scripts/string-art-mesh.mjs`, so the customer's preview, the instructions and the frame always agree.
+
+- The customer uploads a photo, places the face (drag and zoom), adjusts brightness, contrast, detail and focus, then picks the shape (circle, square, heart), size (20, 30, 40, 45 cm), pin count (160–400), density, thread colour (black on a light wall, white on a dark wall) and frame colour. The picture is recalculated live in a second or two. Faces read best from 40 cm with a close crop.
+- The engine: a greedy walk that minimises squared error in linear light (threads mix with the wall by area), with overlap-aware coverage (c ← c + w·(1 − c)), real thread width (0.18 mm) relative to the frame, diagonal length, feature-weighted errors, a minimum chord span of 15 % of the pins and no repeated chord. It is deterministic.
+- The frame: a band with pins near its inner edge, numbers every 10 pins, two countersunk screw holes. Printed pins (Ø3.2 mm) where there are ≥ 5.2 mm between pins; denser rows use 1.2 × 20 mm metal nails pressed into printed holes in a 7 mm band. Frames over 25 cm print in four parts, cut between pins, with dovetail keys (a plain glued joint where the band is too narrow, e.g. the heart's cleft); every part fits a 256 mm bed and prints without supports.
+- An order (`POST /api/string-art`) stores the prepared photo, then makes the frame STL(s), `instructions.txt` (pin order, in rows of 10, Georgian and English) and a preview after the response, and sends the owner's Telegram the details, the preview with the photo, and the files. Files live privately in `DATA_DIR/uploads/string-art/<SA-reference>/`; the admin request page shows and downloads them.
+- Prices: `STRING_PRICE_200`, `_300`, `_400`, `_450` (GEL, blank = quote). Tests: `npm run test:string-art` (after `npm run build`).
+
 ## Custom 3D portrait studio
 
 [Detailed Claude Code task and acceptance criteria](docs/CLAUDE-CUSTOM-3D.md)
 
-- Open `/ka/custom-3d`, `/en/custom-3d` or `/ru/custom-3d`. In Windows preview the Georgian studio is at http://127.0.0.1:3010/ka/custom-3d. The launcher intentionally turns off paid providers. You can submit a manual request and see it at http://127.0.0.1:3010/admin/custom-3d.
+- Open `/ka/custom-3d/bust`, `/en/custom-3d/bust` or `/ru/custom-3d/bust`. In Windows preview the Georgian studio is at http://127.0.0.1:3010/ka/custom-3d/bust. The launcher intentionally turns off paid providers. You can submit a manual request and see it at http://127.0.0.1:3010/admin/custom-3d.
 - Upload one photo per angle: front (required), left profile, right profile, back and from above. Each generated view is drawn from the matching photo, so profiles follow the real silhouette. For a couple every photo shows both people together. The customer then picks a stand template (museum, classic, minimal, heart, shown as real renders), 10/12/15 cm total height, PLA color, an optional raised inscription and design notes.
 - One AI portrait uses four GPT Image edit calls and, only after the customer approves, one Tripo multiview generation (H3.5, detailed geometry, upscale, 700 000 triangles). The views are drawn in order and each one receives every render made before it, so hair, clothing and pedestal stay one consistent object from all sides. Couples use the same four calls and one Tripo job for one sculpture with joined shoulders. Changing the preview color or repositioning a portrait on its base uses no provider credits.
 - The image model sculpts the pedestal (socle) as part of the bust: the museum template's chest flows into a tall turned pedestal, the others stand on a short socle. The flat plinth in the template's shape and the inscription are then built geometrically (`scripts/bust-mesh.mjs`): exact size, a flat bed, raised letters that are never misspelled. Long names widen the plinth so letters stay at least 5.5 mm (4.5 mm on the heart's top face). Every profile only steps inward or flares ≤ 45°, so the stand prints without supports. `npm run bust:stands` re-renders the template pictures in `public/bust/bases/` from the same code (with a faceless mannequin).

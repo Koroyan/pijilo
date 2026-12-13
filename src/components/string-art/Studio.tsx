@@ -1,0 +1,677 @@
+"use client";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, Circle, Heart, ImagePlus, LoaderCircle, LockKeyhole, RotateCcw, Square } from "lucide-react";
+import {
+  RES,
+  defaultAdjust,
+  frame,
+  linesFor,
+  nail,
+  outline,
+  pinCounts,
+  pinStyle,
+  pinSpan,
+  pins as pinsOf,
+  prepare,
+  shapes,
+  sizes,
+  solve,
+  threadMetres,
+  weightFor,
+  type Adjust,
+  type Shape,
+} from "@/lib/string-art/engine";
+import { validPhone } from "@/lib/order-input";
+
+type Locale = "ka" | "en" | "ru";
+export type StringConfig = {
+  prices: Record<string, number | null>;
+  delivery: { tbilisi: number; regions: number };
+};
+const frameColors = {
+  ivory: "#e6d7bd",
+  white: "#f4f4f2",
+  black: "#2f2f31",
+  wood: "#b88a5a",
+  silver: "#a3a8ab",
+  gold: "#cb9e46",
+} as const;
+type FrameColor = keyof typeof frameColors;
+type Crop = { zoom: number; x: number; y: number };
+type Walk = { sequence: number[]; shape: Shape; pins: number; size: number };
+const accepted = ["image/jpeg", "image/png", "image/webp"];
+
+/** Luminance (RES×RES, 0..1) of the square crop of the photo. */
+function luminance(img: HTMLImageElement, crop: Crop): Float32Array {
+  const c = document.createElement("canvas");
+  c.width = c.height = RES;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const side = Math.min(img.naturalWidth, img.naturalHeight) / crop.zoom;
+  const sx = Math.min(img.naturalWidth - side, Math.max(0, crop.x * img.naturalWidth - side / 2));
+  const sy = Math.min(img.naturalHeight - side, Math.max(0, crop.y * img.naturalHeight - side / 2));
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, RES, RES);
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, RES, RES);
+  const d = ctx.getImageData(0, 0, RES, RES).data;
+  const lum = new Float32Array(RES * RES);
+  for (let i = 0; i < RES * RES; i++) lum[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+  return lum;
+}
+/** The square crop in colour, for the studio's records. */
+function cropJpeg(img: HTMLImageElement, crop: Crop): Promise<Blob | null> {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1200;
+  const ctx = c.getContext("2d")!;
+  const side = Math.min(img.naturalWidth, img.naturalHeight) / crop.zoom;
+  const sx = Math.min(img.naturalWidth - side, Math.max(0, crop.x * img.naturalWidth - side / 2));
+  const sy = Math.min(img.naturalHeight - side, Math.max(0, crop.y * img.naturalHeight - side / 2));
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, 1200, 1200);
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+}
+function pngOf(target: Uint8Array): Promise<Blob | null> {
+  const c = document.createElement("canvas");
+  c.width = c.height = RES;
+  const ctx = c.getContext("2d")!;
+  const im = ctx.createImageData(RES, RES);
+  for (let i = 0; i < RES * RES; i++) {
+    im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = target[i];
+    im.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+  return new Promise((r) => c.toBlob(r, "image/png"));
+}
+
+export function StringArtStudio({ locale, config, open }: { locale: Locale; config: StringConfig; open: boolean }) {
+  const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
+  const [step, setStep] = useState(0);
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [crop, setCrop] = useState<Crop>({ zoom: 1.25, x: 0.5, y: 0.45 });
+  const [adj, setAdj] = useState<Adjust>(defaultAdjust);
+  const [shape, setShape] = useState<Shape>("circle");
+  const [size, setSize] = useState(400);
+  const [pinCount, setPins] = useState(360);
+  const [density, setDensity] = useState(4);
+  const [frameColor, setFrameColor] = useState<FrameColor>("white");
+  const [view, setView] = useState<"photo" | "art">("photo");
+  // A finished walk, kept with the frame it was computed for: while a new one runs after a change,
+  // the old picture and its numbers stay consistent with each other.
+  const [result, setResult] = useState<Walk | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [area, setArea] = useState<"tbilisi" | "regions">("tbilisi");
+  const [consent, setConsent] = useState(false);
+  const [reference, setReference] = useState("");
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const target = useRef<Uint8Array | null>(null);
+  const runId = useRef(0);
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const objectUrl = useRef("");
+  const white = adj.invert;
+  const metres = result && result.sequence.length > 1 ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
+  // The order always matches what is on screen: only a walk for the current frame can be ordered.
+  const current = !!result && result.shape === shape && result.pins === pinCount && result.size === size;
+  const price = config.prices[String(size)] ?? null;
+  const parts = size > 250 ? 4 : 1;
+  const style = pinStyle(shape, size, pinCount);
+  // A frame only takes as many pins as fit along it: keep the choice valid when shape or size change.
+  useEffect(() => {
+    if (pinStyle(shape, size, pinCount)) return;
+    const fit = pinCounts.filter((p) => pinStyle(shape, size, p));
+    if (fit.length) setPins(fit[fit.length - 1]);
+  }, [shape, size, pinCount]);
+
+  // ---- Photo ----
+  function choose(file: File | undefined) {
+    if (!file) return;
+    if (!accepted.includes(file.type) || file.size > 12 * 1024 * 1024) {
+      setErr(t("ფოტო უნდა იყოს JPG, PNG ან WebP, 12 მბ-მდე.", "Use a JPG, PNG or WebP photo up to 12 MB.", "Фото JPG, PNG или WebP до 12 МБ."));
+      return;
+    }
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrl.current = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      if (Math.min(im.naturalWidth, im.naturalHeight) < 300) {
+        setErr(t("ფოტო ძალიან პატარაა (მინ. 300 პიქსელი).", "The photo is too small (300 px minimum).", "Фото слишком маленькое (мин. 300 пикселей)."));
+        return;
+      }
+      setImg(im);
+      // Faces usually sit a little above the middle: start slightly zoomed in there.
+      setCrop({ zoom: 1.25, x: 0.5, y: 0.45 });
+      setView("photo");
+      setErr("");
+    };
+    im.src = objectUrl.current;
+  }
+  useEffect(() => () => void (objectUrl.current && URL.revokeObjectURL(objectUrl.current)), []);
+
+  // ---- Generation: debounced, chunked so the page stays responsive, cancelled on any change ----
+  useEffect(() => {
+    if (!img) return;
+    const id = ++runId.current;
+    const timer = setTimeout(async () => {
+      const prepared = prepare(luminance(img, crop), adj);
+      target.current = prepared;
+      if (view === "photo") drawPhoto(prepared);
+      setRunning(true);
+      setProgress(0);
+      const lines = linesFor(density);
+      const it = solve({ shape, pins: pinCount, lines, weight: weightFor(size), target: prepared }, 120);
+      for (;;) {
+        const r = it.next();
+        if (runId.current !== id) return;
+        if (r.done) {
+          setResult({ sequence: r.value.sequence, shape, pins: pinCount, size });
+          setProgress(1);
+          setRunning(false);
+          return;
+        }
+        setProgress(r.value / lines);
+        await new Promise((res) => setTimeout(res, 0));
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [img, crop, adj, shape, size, pinCount, density]);
+
+  // ---- Drawing ----
+  function drawPhoto(prepared: Uint8Array) {
+    const c = canvas.current;
+    if (!c) return;
+    c.width = c.height = RES;
+    const ctx = c.getContext("2d")!;
+    const im = ctx.createImageData(RES, RES);
+    for (let i = 0; i < RES * RES; i++) {
+      const v = adj.invert ? prepared[i] : 255 - prepared[i];
+      im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v;
+      im.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
+    // Dim what falls outside the frame's shape.
+    ctx.save();
+    ctx.fillStyle = "rgba(16,38,36,0.62)";
+    ctx.beginPath();
+    ctx.rect(0, 0, RES, RES);
+    outline(shape).forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](((x + 1) / 2) * (RES - 1), ((y + 1) / 2) * (RES - 1)));
+    ctx.closePath();
+    ctx.fill("evenodd");
+    ctx.restore();
+  }
+  function drawArt(walk: Walk) {
+    const { sequence: seq, shape, pins: pinCount, size } = walk;
+    const c = canvas.current;
+    if (!c) return;
+    const S = 1100;
+    c.width = c.height = S;
+    const ctx = c.getContext("2d")!;
+    const half = pinSpan(size) / 2;
+    const scale = (S / 2 - 6) / (half + frame.band - frame.inset);
+    const toPx = ([x, y]: number[]) => [S / 2 + x * half * scale, S / 2 + y * half * scale];
+    ctx.fillStyle = white ? "#1b1d1f" : "#fbf9f5";
+    ctx.fillRect(0, 0, S, S);
+    const pp = pinsOf(shape, pinCount).map(toPx);
+    // Each thread is stroked on its own so crossings build up darkness like real thread does (one
+    // combined path would paint all overlaps once, flattening the picture into a grey mass).
+    // Browsers draw sub-pixel strokes as full 1 px hairlines, so a thread thinner than a pixel is
+    // drawn 1 px wide with its real coverage as opacity — the same model the engine uses.
+    const px = frame.width * scale;
+    const alpha = (Math.min(1, px) * 0.92).toFixed(3);
+    ctx.lineWidth = Math.max(1, px);
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = white ? `rgba(246,246,242,${alpha})` : `rgba(14,14,16,${alpha})`;
+    for (let k = 1; k < seq.length; k++) {
+      const [ax, ay] = pp[seq[k - 1]],
+        [bx, by] = pp[seq[k]];
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    // The printed band, its pins and the frame colour.
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = frameColors[frameColor];
+    ctx.lineWidth = frame.band * scale;
+    ctx.beginPath();
+    const ring = outline(shape).map(([x, y]) => toPx([x * (1 + (frame.band / 2 - frame.inset) / half), y * (1 + (frame.band / 2 - frame.inset) / half)]));
+    ring.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
+    ctx.closePath();
+    ctx.stroke();
+    const metal = pinStyle(shape, size, pinCount) === "nail";
+    ctx.fillStyle = metal ? "#8f9196" : frameColor === "black" ? "#6d6d70" : "rgba(60,50,35,0.55)";
+    for (const [x, y] of pp) {
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(1, ((metal ? nail.d : frame.pinD) / 2) * scale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  useEffect(() => {
+    if (view === "art") drawArt(result ?? { sequence: [], shape, pins: pinCount, size });
+    else if (target.current) drawPhoto(target.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, result, frameColor, white]);
+  useEffect(() => {
+    if (step > 0 && img) setView("art");
+  }, [step, img]);
+
+  // Drag the photo inside the frame to place the face.
+  function down(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!img || view !== "photo") return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, cx: crop.x, cy: crop.y };
+  }
+  function move(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!img || !drag.current) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const side = Math.min(img.naturalWidth, img.naturalHeight) / crop.zoom;
+    const dx = ((e.clientX - drag.current.x) / box.width) * side,
+      dy = ((e.clientY - drag.current.y) / box.height) * side;
+    const hx = side / 2 / img.naturalWidth,
+      hy = side / 2 / img.naturalHeight;
+    setCrop((c) => ({
+      ...c,
+      x: Math.min(1 - hx, Math.max(hx, drag.current!.cx - dx / img.naturalWidth)),
+      y: Math.min(1 - hy, Math.max(hy, drag.current!.cy - dy / img.naturalHeight)),
+    }));
+  }
+
+  // ---- Order ----
+  async function order(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (!validPhone(String(f.get("phone")))) {
+      setErr(t("შეამოწმე ტელეფონის ნომერი.", "Check the phone number.", "Проверьте номер телефона."));
+      return;
+    }
+    if (!img || !target.current || running) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const [tgt, photo] = await Promise.all([pngOf(target.current), cropJpeg(img, crop)]);
+      if (!tgt || !photo) throw Error();
+      f.set("target", tgt, "target.png");
+      f.set("photo", photo, "photo.jpg");
+      f.set("area", area);
+      f.set("locale", locale);
+      f.set(
+        "params",
+        JSON.stringify({
+          shape,
+          size,
+          pins: pinCount,
+          density,
+          threadColor: white ? "white" : "black",
+          frameColor,
+          adjust: adj,
+          lines: result ? result.sequence.length - 1 : 0,
+        }),
+      );
+      const res = await fetch("/api/string-art", { method: "POST", headers: { "X-Pijilo": "string-art" }, body: f });
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error);
+      setReference(data.reference);
+      document.getElementById("studio")?.scrollIntoView({ block: "start" });
+    } catch (e) {
+      setErr(
+        (e as Error).message === "limit"
+          ? t("ბევრი მცდელობაა. სცადე მოგვიანებით.", "Too many attempts. Try again later.", "Слишком много попыток. Попробуйте позже.")
+          : t("შეკვეთა ვერ გაიგზავნა. სცადე ხელახლა.", "The order could not be sent. Please try again.", "Не удалось отправить заказ. Попробуйте ещё раз."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const names = [t("ფოტო", "Photo", "Фото"), t("დიზაინი", "Design", "Дизайн"), t("შეკვეთა", "Order", "Заказ")];
+  const shapeName: Record<Shape, string> = { circle: t("წრე", "Circle", "Круг"), square: t("კვადრატი", "Square", "Квадрат"), heart: t("გული", "Heart", "Сердце") };
+  const shapeIcon = { circle: <Circle />, square: <Square />, heart: <Heart /> };
+  const colorName: Record<FrameColor, string> = {
+    ivory: t("სპილოსძვლისფერი", "Ivory", "Слоновая кость"),
+    white: t("თეთრი", "White", "Белый"),
+    black: t("შავი", "Black", "Чёрный"),
+    wood: t("ხისფერი", "Wood", "Дерево"),
+    silver: t("ვერცხლისფერი", "Silver", "Серебро"),
+    gold: t("ოქროსფერი", "Gold", "Золото"),
+  };
+  const lines = result ? Math.max(0, result.sequence.length - 1) : 0;
+  const slider = (label: string, value: number, min: number, max: number, stepBy: number, set: (v: number) => void, show = (v: number) => String(v)) => (
+    <label className="sa-range">
+      <span>
+        {label} <small>{show(value)}</small>
+      </span>
+      <input type="range" min={min} max={max} step={stepBy} value={value} onChange={(e) => set(Number(e.target.value))} />
+    </label>
+  );
+  const pct = (v: number) => (v > 0 ? "+" : "") + Math.round(v * 100) + "%";
+
+  return (
+    <div className="b-studio" id="studio">
+      <div className="b-top">
+        <a href={"/" + locale + "/custom-3d"}>
+          <ArrowLeft size={15} />
+          Personalized 3D
+        </a>
+        <span>/</span> String Art
+      </div>
+      <div className="b-shell">
+        <div className="b-stage">
+          <div className={"b-picture sa-picture" + (white && view === "art" ? " dark" : "")}>
+            {img ? (
+              <canvas
+                ref={canvas}
+                className={view === "photo" ? "sa-canvas drag" : "sa-canvas"}
+                onPointerDown={down}
+                onPointerMove={move}
+                onPointerUp={() => (drag.current = null)}
+                onPointerCancel={() => (drag.current = null)}
+                aria-label={view === "photo" ? t("ფოტოს გადაადგილება", "Move the photo", "Переместить фото") : "String Art"}
+              />
+            ) : (
+              <label className="sa-empty">
+                <ImagePlus size={36} />
+                <strong>{t("ატვირთე პორტრეტი", "Upload a portrait", "Загрузите портрет")}</strong>
+                <small>{t("სახე ახლოდან, კარგი განათებით", "A close-up face in good light", "Лицо крупным планом при хорошем свете")}</small>
+                <input type="file" accept={accepted.join(",")} onChange={(e) => choose(e.target.files?.[0])} />
+              </label>
+            )}
+            {img && (
+              <div className="sa-views" role="tablist">
+                <button type="button" role="tab" aria-selected={view === "photo"} onClick={() => setView("photo")}>
+                  {t("ფოტო", "Photo", "Фото")}
+                </button>
+                <button type="button" role="tab" aria-selected={view === "art"} onClick={() => setView("art")}>
+                  String Art
+                </button>
+              </div>
+            )}
+            {img && running && (
+              <div className="sa-progress" role="status">
+                <LoaderCircle className="animate-spin" size={15} />
+                {t("ძაფების გათვლა", "Laying threads", "Расчёт нитей")} · {Math.round(progress * 100)}%
+              </div>
+            )}
+          </div>
+          <div className="b-caption">
+            <span className="sa-dot" style={{ background: frameColors[frameColor] }} />
+            <div>
+              {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {pinCount} {t("ლურსმანი", "pins", "гвоздей")}
+              {lines > 0 && (
+                <strong>
+                  {lines} {t("ხაზი", "lines", "линий")} · ≈ {metres} {t("მ ძაფი", "m of thread", "м нити")}
+                </strong>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="b-form">
+          <ol className="b-steps sa-steps">
+            {names.map((n, i) => (
+              <li key={n} aria-current={i === step ? "step" : undefined} data-active={i <= step}>
+                <span>{step > i || reference ? <Check size={13} /> : i + 1}</span>
+                {n}
+              </li>
+            ))}
+          </ol>
+          <h1>
+            {reference
+              ? t("შეკვეთა მიღებულია", "Order received", "Заказ принят")
+              : step === 0
+                ? t("შენი String Art", "Your String Art", "Ваш String Art")
+                : step === 1
+                  ? t("ჩარჩო და ძაფი", "Frame and thread", "Рамка и нить")
+                  : t("შეკვეთის დეტალები", "Order details", "Детали заказа")}
+          </h1>
+
+          {reference ? (
+            <div className="b-stack">
+              <strong className="b-code">{reference}</strong>
+              <p>
+                {t(
+                  "ნომერი შეინახე. ფასს და ვადას დაგიდასტურებთ, მერე დავბეჭდავთ ჩარჩოს და ხელით დავახვევთ ძაფს.",
+                  "Save your reference. We’ll confirm the price and timing, then print the frame and wind the thread by hand.",
+                  "Сохраните номер. Мы подтвердим цену и сроки, затем напечатаем рамку и вручную натянем нить.",
+                )}
+              </p>
+              <button type="button" className="b-main" onClick={() => location.reload()}>
+                {t("ახალი String Art", "New String Art", "Новый String Art")}
+                <ArrowRight />
+              </button>
+            </div>
+          ) : step === 0 ? (
+            <div className="b-stack">
+              <p>
+                {t(
+                  "ფოტოდან ვითვლით ერთ უწყვეტ ძაფს ასობით ლურსმანს შორის. ჩარჩოს 3D პრინტერზე ვბეჭდავთ, ძაფს ხელით ვახვევთ.",
+                  "We turn your photo into one continuous thread between hundreds of pins. The frame is 3D printed; the thread is wound by hand.",
+                  "Мы превращаем фото в одну непрерывную нить между сотнями гвоздей. Рамку печатаем на 3D-принтере, нить натягиваем вручную.",
+                )}
+              </p>
+              <label className="b-drop-file">
+                <ImagePlus size={20} />
+                {img ? t("სხვა ფოტოს არჩევა", "Choose another photo", "Выбрать другое фото") : t("ფოტოს არჩევა", "Choose a photo", "Выбрать фото")}
+                <input type="file" accept={accepted.join(",")} onChange={(e) => choose(e.target.files?.[0])} />
+              </label>
+              {img && (
+                <>
+                  <small>
+                    {t(
+                      "გადაათრიე ფოტო მარცხნივ, რომ სახე ჩარჩოს შუაში მოხვდეს. ძაფის ხელოვნებაში საუკეთესოდ ახლო, კონტრასტული სახე გამოდის.",
+                      "Drag the photo on the left to centre the face. Close, contrasty faces make the best string art.",
+                      "Перетащите фото слева, чтобы лицо оказалось в центре. Лучше всего получаются крупные контрастные лица.",
+                    )}
+                  </small>
+                  {slider(t("მასშტაბი", "Zoom", "Масштаб"), crop.zoom, 1, 4, 0.05, (v) => setCrop((c) => ({ ...c, zoom: v })), (v) => v.toFixed(2) + "×")}
+                  {slider(t("სიკაშკაშე", "Brightness", "Яркость"), adj.brightness, -0.3, 0.3, 0.02, (v) => setAdj((a) => ({ ...a, brightness: v })), pct)}
+                  {slider(t("კონტრასტი", "Contrast", "Контраст"), adj.contrast, 0.6, 2, 0.05, (v) => setAdj((a) => ({ ...a, contrast: v })), (v) => v.toFixed(2))}
+                  {slider(t("დეტალები", "Detail", "Детали"), adj.detail, 0, 1, 0.05, (v) => setAdj((a) => ({ ...a, detail: v })), (v) => Math.round(v * 100) + "%")}
+                  {slider(
+                    t("ფოკუსი სახეზე", "Focus on the face", "Фокус на лице"),
+                    adj.focus,
+                    0,
+                    1,
+                    0.05,
+                    (v) => setAdj((a) => ({ ...a, focus: v })),
+                    (v) => Math.round(v * 100) + "%",
+                  )}
+                  <button type="button" className="b-quiet" onClick={() => setAdj(defaultAdjust)}>
+                    <RotateCcw size={14} />
+                    {t("საწყისი პარამეტრები", "Reset adjustments", "Сбросить настройки")}
+                  </button>
+                </>
+              )}
+              <button type="button" className="b-main" disabled={!img} onClick={() => setStep(1)}>
+                {t("გაგრძელება", "Continue", "Далее")}
+                <ArrowRight />
+              </button>
+              <small className="b-private">
+                <LockKeyhole size={14} />
+                {t("ფოტო შენს ბრაუზერში მუშავდება და მხოლოდ შეკვეთისას იგზავნება", "Your photo is processed in your browser and sent only with an order", "Фото обрабатывается в браузере и отправляется только с заказом")}
+              </small>
+            </div>
+          ) : step === 1 ? (
+            <div className="b-stack">
+              <fieldset>
+                <legend>{t("ფორმა", "Shape", "Форма")}</legend>
+                <div className="b-choice">
+                  {shapes.map((s) => (
+                    <button key={s} type="button" aria-pressed={shape === s} onClick={() => setShape(s)}>
+                      {shapeIcon[s]}
+                      {shapeName[s]}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>
+                  {t("ზომა", "Size", "Размер")} <small>· {t("პორტრეტისთვის საუკეთესოა 40–45 სმ", "40–45 cm is best for portraits", "Для портрета лучше 40–45 см")}</small>
+                </legend>
+                <div className="b-choice">
+                  {sizes.map((s) => (
+                    <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(s)}>
+                      {s / 10} {t("სმ", "cm", "см")}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>
+                  {t("ლურსმნები", "Pins", "Гвозди")} <small>· {t("მეტი ლურსმანი, მეტი დეტალი", "more pins, finer detail", "больше гвоздей — больше деталей")}</small>
+                </legend>
+                <div className="b-choice sa-pins">
+                  {pinCounts.map((p) => (
+                    <button key={p} type="button" aria-pressed={pinCount === p} disabled={!pinStyle(shape, size, p)} onClick={() => setPins(p)}>
+                      {p}
+                    </button>
+                  ))}
+                </div>
+                <small>
+                  {style === "nail"
+                    ? t(
+                        `ლითონის ლურსმნები ${nail.d} მმ, ჩარჩოს ხვრელებში: ასე მეტი ლურსმანი ეტევა და დეტალი უკეთესია.`,
+                        `Metal ${nail.d} mm nails set into the frame: more pins fit, for finer detail.`,
+                        `Металлические гвозди ${nail.d} мм в отверстиях рамки: помещается больше гвоздей, больше деталей.`,
+                      )
+                    : t("ლურსმნები ჩარჩოსთან ერთად იბეჭდება.", "The pins are printed with the frame.", "Гвозди печатаются вместе с рамкой.")}
+                </small>
+              </fieldset>
+              {slider(t("სიმკვრივე", "Density", "Плотность"), density, 1, 5, 1, setDensity, (v) => `${v}/5`)}
+              <fieldset>
+                <legend>{t("ძაფი", "Thread", "Нить")}</legend>
+                <div className="b-choice">
+                  <button type="button" aria-pressed={!white} onClick={() => setAdj((a) => ({ ...a, invert: false }))}>
+                    <span className="sa-dot" style={{ background: "#151517" }} />
+                    {t("შავი · ღია კედელზე", "Black · light wall", "Чёрная · светлая стена")}
+                  </button>
+                  <button type="button" aria-pressed={white} onClick={() => setAdj((a) => ({ ...a, invert: true }))}>
+                    <span className="sa-dot" style={{ background: "#f4f4f0", boxShadow: "inset 0 0 0 1px #0003" }} />
+                    {t("თეთრი · მუქ კედელზე", "White · dark wall", "Белая · тёмная стена")}
+                  </button>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>
+                  {t("ჩარჩოს ფერი", "Frame color", "Цвет рамки")} <small>· {colorName[frameColor]}</small>
+                </legend>
+                <div className="b-colors">
+                  {(Object.keys(frameColors) as FrameColor[]).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      title={colorName[k]}
+                      aria-label={colorName[k]}
+                      aria-pressed={frameColor === k}
+                      style={{ backgroundColor: frameColors[k] }}
+                      onClick={() => setFrameColor(k)}
+                    >
+                      {frameColor === k && <Check size={17} color={k === "black" || k === "wood" ? "white" : "#183837"} />}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="sa-facts">
+                <div>
+                  <strong>{running ? "…" : lines}</strong>
+                  {t("ხაზი", "lines", "линий")}
+                </div>
+                <div>
+                  <strong>{running ? "…" : "≈ " + metres}</strong>
+                  {t("მ ძაფი", "m thread", "м нити")}
+                </div>
+                <div>
+                  <strong>{parts}</strong>
+                  {parts > 1 ? t("ნაწილად ბეჭდვა", "printed parts", "части рамки") : t("ერთიანი ჩარჩო", "one-piece frame", "цельная рамка")}
+                </div>
+              </div>
+              <div className="b-line">
+                String Art · {size / 10} {t("სმ", "cm", "см")} <strong>{price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : price + " ₾"}</strong>
+              </div>
+              <div className="b-buttons">
+                <button type="button" aria-label={names[0]} onClick={() => setStep(0)}>
+                  <ArrowLeft />
+                </button>
+                <button type="button" className="b-main" disabled={running || !current || lines < 50} onClick={() => setStep(2)}>
+                  {names[2]}
+                  {running ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form className="b-stack" onSubmit={order}>
+              <label>
+                {t("სახელი", "Name", "Имя")}
+                <input required name="name" autoComplete="name" maxLength={80} />
+              </label>
+              <label>
+                {t("ტელეფონი", "Mobile", "Телефон")}
+                <input type="tel" name="phone" autoComplete="tel" required maxLength={32} placeholder="+995 5XX XX XX XX" />
+              </label>
+              <label>
+                {t("მიწოდება", "Delivery", "Доставка")}
+                <select value={area} onChange={(e) => setArea(e.target.value as typeof area)}>
+                  <option value="tbilisi">
+                    {t("თბილისი", "Tbilisi", "Тбилиси")} · {config.delivery.tbilisi} ₾
+                  </option>
+                  <option value="regions">
+                    {t("რეგიონები", "Regions", "Регионы")} · {config.delivery.regions} ₾
+                  </option>
+                </select>
+              </label>
+              <label>
+                {t("მისამართი", "Address", "Адрес")}
+                <input name="address" autoComplete="street-address" required maxLength={180} />
+              </label>
+              <label>
+                {t("კომენტარი", "Order notes", "Комментарий")}
+                <textarea name="notes" maxLength={500} />
+              </label>
+              <div className="b-line">
+                {t("ჯამი", "Total", "Итого")}
+                <strong>
+                  {price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : (price + config.delivery[area]).toFixed(2) + " ₾"}
+                </strong>
+              </div>
+              <label className="b-check">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                <span>
+                  {t(
+                    "ფოტოს გამოყენების უფლება მაქვს და ვეთანხმები მის დამუშავებას სტუდიაში.",
+                    "I have permission to use this photo and agree to studio processing.",
+                    "У меня есть разрешение на использование фото и его обработку студией.",
+                  )}{" "}
+                  <a href={`/${locale}/info/privacy`} target="_blank" rel="noreferrer">
+                    {t("კონფიდენციალურობა", "Privacy", "Конфиденциальность")}
+                  </a>
+                </span>
+              </label>
+              <label className="b-check">
+                <input name="confirm" value="yes" type="checkbox" required />
+                {t(
+                  "ვადასტურებ დეტალებს. ფასს და ვადას სტუდიასთან შევათანხმებ. ახლა თანხა არ ჩამომეჭრება.",
+                  "I confirm the details. The studio will confirm price and timing. No charge now.",
+                  "Подтверждаю детали. Студия согласует цену и сроки. Сейчас оплата не взимается.",
+                )}
+              </label>
+              {!open && <p className="b-note">{t("სტუდია ჯერ არ იღებს შეკვეთებს.", "The studio is not accepting orders yet.", "Студия пока не принимает заказы.")}</p>}
+              <div className="b-buttons">
+                <button type="button" aria-label={names[1]} onClick={() => setStep(1)}>
+                  <ArrowLeft />
+                </button>
+                <button type="submit" className="b-main" disabled={busy || !consent || !open}>
+                  {t("შეკვეთის გაგზავნა", "Submit order", "Отправить заказ")}
+                  {busy ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
+                </button>
+              </div>
+            </form>
+          )}
+          {err && (
+            <p className="b-error" role="alert">
+              {err}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

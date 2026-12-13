@@ -1,4 +1,5 @@
 import { BustFiles } from "@/components/admin/BustFiles";
+import { StringArtFiles } from "@/components/admin/StringArtFiles";
 import { requireAdmin } from "@/lib/admin/auth";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -56,6 +57,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {r.id.startsWith("3D-") && <BustFiles reference={r.id} />}
+          {r.id.startsWith("SA-") && <StringArtFiles reference={r.id} />}
           <Card title="შეკვეთა">
             <ul className="space-y-2 text-[14px]">
               {items.map((it, i) => (

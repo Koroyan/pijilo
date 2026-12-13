@@ -14,7 +14,8 @@
     "preview": "node scripts/preview.mjs",
     "test:orders": "node scripts/test-orders.mjs",
     "test:bust": "node scripts/test-bust.mjs",
-    "bust:stands": "node scripts/bust-stands.mjs"
+    "bust:stands": "node scripts/bust-stands.mjs",
+    "test:string-art": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-string-art.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

@@ -1,38 +1,116 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { getDictionary } from "@/i18n";
 import { headerLabels } from "@/i18n/labels";
 import { isLocale } from "@/i18n/config";
-import { config } from "@/lib/bust/jobs";
-import { adminConfigured } from "@/lib/admin/auth";
 import { Logo } from "@/components/Logo";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { Studio } from "@/components/bust/Studio";
 import "./studio.css";
 
-export const dynamic = "force-dynamic";
+/** Personalized 3D: every product made from the customer's own photo, in one place. */
 export async function generateMetadata({ params }: PageProps<"/[locale]/custom-3d">): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
-  const title = { ka: "3D ბიუსტი ფოტოდან", en: "Custom 3D portrait bust", ru: "3D-бюст по фото" }[locale];
+  const description = {
+    ka: "პერსონალური საჩუქრები შენი ფოტოდან: 3D ბიუსტი, String Art და PIJILO ფიგურა.",
+    en: "Personal gifts made from your photo: a 3D bust, String Art and a PIJILO figurine.",
+    ru: "Персональные подарки по вашему фото: 3D-бюст, String Art и фигурка PIJILO.",
+  }[locale];
   return {
-    title: title + " · PIJILO",
-    alternates: {
-      canonical: "/" + locale + "/custom-3d",
-      languages: { ka: "/ka/custom-3d", en: "/en/custom-3d", ru: "/ru/custom-3d" },
-    },
+    title: "Personalized 3D · PIJILO",
+    description,
+    alternates: { canonical: "/" + locale + "/custom-3d", languages: { ka: "/ka/custom-3d", en: "/en/custom-3d", ru: "/ru/custom-3d" } },
   };
 }
+
 export default async function Page({ params }: PageProps<"/[locale]/custom-3d">) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
+  const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
+  const products = [
+    {
+      href: `/${locale}/custom-3d/bust`,
+      img: "/bust/single.webp",
+      badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
+      title: t("3D ბიუსტი", "3D bust", "3D-бюст"),
+      text: t(
+        "შენი ფოტოდან ქანდაკება: ერთი ადამიანი ან წყვილი, სადგამით და ამოზნექილი წარწერით.",
+        "A sculpture from your photo, one person or a couple, on a stand with a raised inscription.",
+        "Скульптура по вашему фото: один человек или пара, на подставке с надписью.",
+      ),
+    },
+    {
+      href: `/${locale}/custom-3d/string-art`,
+      img: "/string-art/sample.webp",
+      badge: t("ნიმუში", "Example", "Пример"),
+      title: "String Art",
+      text: t(
+        "ძაფის პორტრეტი: ერთი უწყვეტი ძაფი ასობით ლურსმანს შორის, 3D-ბეჭდილ ჩარჩოზე. შედეგს ბრაუზერშივე ნახავ.",
+        "A thread portrait: one continuous thread between hundreds of pins on a 3D-printed frame. Preview it live.",
+        "Портрет из нити: одна непрерывная нить между сотнями гвоздей на 3D-печатной рамке. Результат сразу в браузере.",
+      ),
+    },
+    {
+      href: `/${locale}/order`,
+      img: "/samples/model.webp",
+      badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
+      title: t("PIJILO ფიგურა", "PIJILO figurine", "Фигурка PIJILO"),
+      text: t(
+        "მთელი ტანის ფიგურა შენი ფოტოს მიხედვით, საჩუქრად ან სამახსოვროდ.",
+        "A full-figure figurine made from your photo, as a gift or a keepsake.",
+        "Фигурка в полный рост по вашему фото, в подарок или на память.",
+      ),
+    },
+  ];
   return (
     <>
       <SiteHeader locale={locale} page="custom" logo={<Logo />} labels={headerLabels(dict)} />
       <main id="main">
-        <Studio locale={locale} config={config()} open={adminConfigured()} />
+        <div className="b-studio hub" id="studio">
+          <p className="hub-eyebrow">PIJILO</p>
+          <h1 className="hub-title">Personalized 3D</h1>
+          <p className="hub-lead">
+            {t(
+              "პერსონალური საჩუქრები შენი ფოტოდან. აირჩიე, რა შევქმნათ, ნახე შედეგი და გამოგზავნე შეკვეთა. ფასს და ვადას ბეჭდვამდე დაგიდასტურებთ.",
+              "Personal gifts made from your photo. Choose what to make, see the result and send your order. We confirm price and timing before printing.",
+              "Персональные подарки по вашему фото. Выберите, что создать, посмотрите результат и отправьте заказ. Цену и сроки подтвердим до печати.",
+            )}
+          </p>
+          <div className="hub-grid">
+            {products.map((p) => (
+              <a key={p.href} href={p.href} className="hub-card">
+                <span className="hub-image">
+                  <img src={p.img} alt="" loading="lazy" />
+                  <span className="b-badge">{p.badge}</span>
+                </span>
+                <span className="hub-body">
+                  <strong>{p.title}</strong>
+                  <span>{p.text}</span>
+                  <span className="hub-go">
+                    {t("დაწყება", "Start", "Начать")}
+                    <ArrowRight size={17} />
+                  </span>
+                </span>
+              </a>
+            ))}
+            <div className="hub-card soon" aria-label={t("მალე", "Soon", "Скоро")}>
+              <span className="hub-body">
+                <Sparkles size={22} />
+                <strong>{t("მალე", "Coming soon", "Скоро")}</strong>
+                <span>
+                  {t(
+                    "ახალ პერსონალურ პროდუქტებზე ვმუშაობთ.",
+                    "New personalized products are on the way.",
+                    "Мы работаем над новыми персональными изделиями.",
+                  )}
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
       </main>
       <SiteFooter dict={dict} locale={locale} logo={<Logo />} />
     </>
