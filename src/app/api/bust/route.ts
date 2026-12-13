@@ -87,8 +87,8 @@ export async function POST(req: NextRequest) {
       return error("fields");
     const manual = get("manual") === "yes";
     if (!manual && !enabled()) return error("disabled", 503);
-    const groups = Array.from({ length: count }, (_, i) => f.getAll("photos" + i));
-    if (groups.some((group) => group.length < 1 || group.length > 3) || (count === 1 && f.has("photos1"))) return error("photos");
+    const groups = [f.getAll("photos0")];
+    if (groups.some((group) => group.length < 1 || group.length > 3) || f.has("photos1")) return error("photos");
     const token = randomBytes(32).toString("hex");
     const id = randomBytes(16).toString("hex"),
       dir = folder(id);
@@ -169,7 +169,7 @@ export async function POST(req: NextRequest) {
     // This only rebuilds local geometry from the stored GLB. No provider call.
     const spec = toJob(r).spec;
     const i = Number(get("index"));
-    if (!get("index") || !Number.isInteger(i) || i < 0 || i >= spec.count) return error("fields");
+    if (!get("index") || !Number.isInteger(i) || i < 0 || i >= spec.photos.length) return error("fields");
     if (r.adjustments >= 12) return error("adjustments", 429);
     spec.turns[i] = (spec.turns[i] + 90) % 360;
     if (
@@ -178,7 +178,7 @@ export async function POST(req: NextRequest) {
         WHERE id=? AND reference IS NULL AND lease=0 AND models=? AND adjustments=? AND (stage='ready' OR (stage='failed' AND problem='mesh_review'))`,
         JSON.stringify(spec),
         r.id,
-        spec.count,
+        spec.photos.length,
         r.adjustments,
       ).changes
     )

@@ -10,7 +10,7 @@ assert.equal(process.env.OPENAI_API_KEY, "test-openai");
 assert.equal(process.env.TRIPO_API_KEY, "test-tripo");
 
 const file = join(process.env.DATA_DIR, "calls.log");
-const png = await sharp("public/bust/single.webp").resize(512, 512).png().toBuffer();
+const png = await sharp("public/bust/couple.webp").resize(512, 512).png().toBuffer();
 const scene = new Scene();
 scene.add(new Mesh(new SphereGeometry(0.4, 32, 32), new MeshBasicMaterial()));
 globalThis.FileReader = class {
@@ -38,6 +38,7 @@ globalThis.fetch = async (input, init) => {
     assert.equal(f.get("n"), "1");
     assert.equal(f.get("output_format"), "png");
     assert.equal(prompt.includes("ანა & გიო"), false);
+    assert.match(prompt, /ONE connected double portrait/);
     const photos = f.getAll("image[]");
     const person = photos.at(-1).name.split("-")[0];
     assert.ok(photos.every((p) => p.name.startsWith(person + "-")));

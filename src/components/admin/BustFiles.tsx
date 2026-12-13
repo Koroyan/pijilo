@@ -20,10 +20,11 @@ export async function BustFiles({ reference }: { reference: string }) {
           {new Date(job.spec.consentAt).toLocaleString("ka-GE", { timeZone: "Asia/Tbilisi" })}
           {row.approved && " · ხედები დამტკიცებულია"}
         </p>
-        {Array.from({ length: job.spec.count }, (_, i) => (
+        {Array.from({ length: job.spec.photos.length }, (_, i) => (
           <div key={i}>
             <h3 className="mb-2 font-bold">
-              პორტრეტი {i + 1} · {job.spec.photos[i]} ფოტო
+              {job.spec.count === 2 && job.spec.photos.length === 1 ? "წყვილის საერთო ბიუსტი" : "პორტრეტი " + (i + 1)} ·{" "}
+              {job.spec.photos[i]} ფოტო
             </h3>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {views.map(

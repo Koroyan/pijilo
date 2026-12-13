@@ -116,9 +116,9 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
     t("შეკვეთა", "Order", "Заказ"),
   ];
   const invalid = t(
-    "თითო ადამიანზე ატვირთე 1–3 ფოტო, თითოეული 8 მბ-მდე, მინიმუმ 256 × 256 პიქსელი.",
-    "Use 1–3 photos per person, each up to 8 MB and at least 256 × 256 pixels.",
-    "Добавьте 1–3 фото на человека до 8 МБ, минимум 256 × 256 пикселей.",
+    "ატვირთე 1–3 ფოტო, თითოეული 8 მბ-მდე, მინიმუმ 256 × 256 პიქსელი.",
+    "Use 1–3 photos, each up to 8 MB and at least 256 × 256 pixels.",
+    "Добавьте 1–3 фото до 8 МБ, минимум 256 × 256 пикселей.",
   );
   const missing = t(
     "შეამოწმე ველები და მობილურის ნომერი.",
@@ -308,7 +308,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
       manual: manual ? "yes" : "no",
       consent: "yes",
     }).forEach(([k, v]) => f.set(k, String(v)));
-    photos.slice(0, count).forEach((a, i) => a.forEach((p) => f.append("photos" + i, p.file)));
+    photos.slice(0, 1).forEach((a, i) => a.forEach((p) => f.append("photos" + i, p.file)));
     void send("start", f);
   }
   function order(e: FormEvent<HTMLFormElement>) {
@@ -362,7 +362,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
           }}
         >
           <img src={fileUrl(job.id, Math.floor(i / 4) + "-" + views[i % 4] + ".png")} alt="" />
-          {spec.count === 2 ? Math.floor(i / 4) + 1 + " · " : ""}
+          {job.spec.photos.length === 2 ? Math.floor(i / 4) + 1 + " · " : ""}
           {angles[i % 4]}
         </button>
       ))}
@@ -377,7 +377,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
   };
   const rotate = job && (
     <div className="b-rotate">
-      {Array.from({ length: job.spec.count }, (_, i) => (
+      {Array.from({ length: job.spec.photos.length }, (_, i) => (
         <button
           key={i}
           type="button"
@@ -390,7 +390,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
           }}
         >
           <RotateCcw size={15} />
-          {t("ბიუსტი", "Bust", "Бюст")} {i + 1} · 90°
+          {t("ბიუსტი", "Bust", "Бюст")} {job.spec.photos.length > 1 ? i + 1 : ""} · 90°
         </button>
       ))}
     </div>
@@ -459,7 +459,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
                     ? phase === "ready"
                       ? t("შენი მოდელი", "Your model", "Ваша модель")
                       : spec.count === 2
-                        ? t("ოთხი ხედი თითოეულზე", "Four views per person", "По четыре ракурса")
+                        ? t("წყვილის ოთხი ხედი", "Four views of your couple", "Четыре ракурса пары")
                         : t("ოთხი ხედი", "Four views", "Четыре ракурса")
                     : t("შეკვეთის დეტალები", "Order details", "Детали заказа")}
           </h1>
@@ -491,16 +491,28 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
                   </p>
                   <div className="b-choice">
                     {([1, 2] as const).map((n) => (
-                      <button key={n} type="button" aria-pressed={count === n} onClick={() => setCount(n)}>
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={count === n}
+                        onClick={() => {
+                          if (n !== count) {
+                            forget();
+                            setPhotos([[], []]);
+                            setCount(n);
+                            setErr("");
+                          }
+                        }}
+                      >
                         {n === 1 ? <UserRound /> : <UsersRound />}
                         {types[n - 1]}
                       </button>
                     ))}
                   </div>
-                  {photos.slice(0, count).map((a, i) => (
+                  {photos.slice(0, 1).map((a, i) => (
                     <div className="b-uploads" key={i}>
                       <div className="b-label">
-                        {count === 1 ? names[0] : t("ადამიანი", "Person", "Человек") + " " + (i + 1)}{" "}
+                        {count === 1 ? names[0] : t("წყვილის საერთო ფოტოები", "Photos together", "Совместные фото")}{" "}
                         <small>{a.length} / 3</small>
                       </div>
                       {a.length < 3 && (
@@ -552,17 +564,23 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
                     </div>
                   ))}
                   <small>
-                    {t(
-                      "პირველი ფოტო პირდაპირი ხედით. პროფილები და უკანა ხედი მსგავსებას აუმჯობესებს. თითოეულ კადრში მხოლოდ ერთი ადამიანი უნდა ჩანდეს.",
-                      "Use a clear front photo first. Profiles and a rear view help. Only one person per photo.",
-                      "Сначала фото анфас. Профиль и вид сзади улучшают сходство. Один человек в кадре.",
-                    )}
+                    {count === 2
+                      ? t(
+                          "ატვირთე თქვენი საერთო ფოტო, სადაც ორივეს სახე კარგად ჩანს. ბიუსტზე ერთმანეთთან ახლოს იქნებით, მხრებით შეერთებული, ერთ სადგამზე.",
+                          "Upload a photo together with both faces clear. You’ll share one connected bust with touching shoulders on one base.",
+                          "Загрузите совместное фото, где хорошо видны оба лица. Вы будете вместе, плечом к плечу, в одном бюсте на общей подставке.",
+                        )
+                      : t(
+                          "პირველი ფოტო პირდაპირი ხედით. პროფილები და უკანა ხედი მსგავსებას აუმჯობესებს. თითოეულ კადრში მხოლოდ ერთი ადამიანი უნდა ჩანდეს.",
+                          "Use a clear front photo first. Profiles and a rear view help. Only one person per photo.",
+                          "Сначала фото анфас. Профиль и вид сзади улучшают сходство. Один человек в кадре.",
+                        )}
                   </small>
                   <button
                     type="button"
                     className="b-main"
                     disabled={busy}
-                    onClick={() => (photos.slice(0, count).some((a) => !a.length) ? setErr(invalid) : jump(1))}
+                    onClick={() => (photos.slice(0, 1).some((a) => !a.length) ? setErr(invalid) : jump(1))}
                   >
                     {next}
                     <ArrowRight />
@@ -687,7 +705,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
                             ? t("Tripo ქმნის მოდელს", "Tripo is building the model", "Tripo создаёт модель")
                             : t("ვამატებთ სადგამს", "Adding the base", "Добавляем подставку")}
                       </div>
-                      <progress max={spec.count * 5 + 1} value={job.completed + job.models} />
+                      <progress max={job.spec.photos.length * 5 + 1} value={job.completed + job.models} />
                       <small>
                         {t(
                           "შეგიძლია ამავე ბრაუზერში დაბრუნდე 24 საათის განმავლობაში.",

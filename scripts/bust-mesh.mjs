@@ -9,7 +9,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Vector3 } from "three";
 
 const [dir, options] = process.argv.slice(2);
-const { count, height, base, inscription, turns = [] } = JSON.parse(options);
+const { count, height, base, inscription, joint = false, turns = [] } = JSON.parse(options);
 const wasm = await Module();
 wasm.setup();
 const { Manifold: M, Mesh, CrossSection: CS } = wasm;
@@ -77,6 +77,7 @@ async function portrait(i, target) {
   check(span(b, 2) > 0, "no height");
   // Remove the lowest 4% to give the support a flat mating surface.
   const trimmed = model.trimByPlane([0, 0, 1], b.min[2] + span(b, 2) * 0.04);
+  if (joint) check(trimmed.decompose().length === 1, "couple must be joined above the base");
   const t = trimmed.boundingBox();
   return trimmed.translate([-center(t, 0), -center(t, 1), -t.min[2]]).scale(target / span(t, 2));
 }

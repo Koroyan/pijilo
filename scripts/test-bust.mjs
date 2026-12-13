@@ -40,7 +40,7 @@ const server = spawn(
   { env, stdio: "inherit" },
 );
 const closed = once(server, "exit");
-const photo = new Blob([readFileSync("public/samples/photo.webp")], { type: "image/webp" });
+const photo = new Blob([readFileSync("public/bust/couple.webp")], { type: "image/webp" });
 const spec = {
   height: "120",
   locale: "ka",
@@ -97,29 +97,29 @@ try {
   }
   assert.equal(server.exitCode, null);
   assert.equal(await get(), null);
-  await post("start", spec, 400);
+  await post("start", { ...spec, photos1: photo }, 400);
   await post("start", { ...spec, count: "1", photos0: new Blob(["bad image"], { type: "image/jpeg" }) }, 400);
-  const { id } = await post("start", { ...spec, photos1: photo });
+  const { id } = await post("start", spec);
   assert.match(cookie, /^pj_bust=\w+$/);
   assert.equal((await (await fetch(url)).json()).job, null);
   await post("order", { ...contact, id }, 409);
   const file = (name, auth = cookie) => fetch(url + "?id=" + id + "&file=" + name, { headers: { cookie: auth } });
   const proof = await phase("proof");
-  assert.equal(proof.completed, 8);
-  assert.equal(calls("/v1/images/edits"), 8);
+  assert.equal(proof.completed, 4);
+  assert.equal(calls("/v1/images/edits"), 4);
   assert.equal(calls("/v3/files"), 0);
   assert.equal((await file("0-front.png", "")).status, 404);
   assert.equal((await file("0-front.png")).status, 200);
-  assert.equal((await file("1-right.png")).status, 200);
+  assert.equal((await file("0-right.png")).status, 200);
   assert.equal((await file("0-ref-0.jpg")).status, 404);
-  console.log("Two sets of four views saved and waiting for approval");
+  console.log("Four joint views saved and waiting for approval");
   await post("approve", { id });
   await post("approve", { id }, 409);
   const ready = await phase("ready");
-  assert.equal(ready.models, 2);
+  assert.equal(ready.models, 1);
   assert.equal(ready.mm[2], 120);
-  assert.equal(calls("/v3/files"), 8);
-  assert.equal(calls("/v3/generation/multiview-to-model"), 2);
+  assert.equal(calls("/v3/files"), 4);
+  assert.equal(calls("/v3/generation/multiview-to-model"), 1);
   assert.equal((await file("print.stl")).status, 404);
   assert.equal((await file("0.glb")).status, 404);
   assert.equal((await file("preview.stl", "")).status, 404);
@@ -129,10 +129,11 @@ try {
   const stl = readFileSync(join(path, "print.stl"));
   assert.equal(stl.length, 84 + 50 * stl.readUInt32LE(80));
   assert.ok(stl.length > (await preview.arrayBuffer()).byteLength);
-  const rotated = await post("rotate", { id, index: "1" });
-  assert.deepEqual(rotated.spec.turns, [-90, 0]);
+  await post("rotate", { id, index: "1" }, 400);
+  const rotated = await post("rotate", { id, index: "0" });
+  assert.deepEqual(rotated.spec.turns, [0]);
   await phase("ready");
-  assert.equal(calls("/v3/generation/multiview-to-model"), 2);
+  assert.equal(calls("/v3/generation/multiview-to-model"), 1);
   const { reference } = await post("order", { ...contact, id });
   await post("rotate", { id, index: "0" }, 409);
   assert.match(reference, /^3D-/);
@@ -144,7 +145,7 @@ try {
   assert.equal(rows[0].total, 210 + JSON.parse(rows[0].items)[1].lineTotal);
   assert.match(rows[0].items, /silver/);
   assert.match(rows[0].notes, /ანა & გიო/);
-  assert.equal(JSON.parse(rows[0].photos).length, 2);
+  assert.equal(JSON.parse(rows[0].photos).length, 1);
   db.close();
   await post("reset", { id });
   assert.ok(existsSync(join(path, "print.stl")));
@@ -168,7 +169,7 @@ try {
     ]);
     assert.equal(JSON.parse(output).mm[2], height);
   }
-  copyFileSync(join(path, "1.glb"), join(dir, "1.glb"));
+  copyFileSync(join(path, "0.glb"), join(dir, "1.glb"));
   const tall = JSON.parse(
     execFileSync(process.execPath, [
       "scripts/bust-mesh.mjs",

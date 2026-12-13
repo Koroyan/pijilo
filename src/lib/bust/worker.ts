@@ -50,7 +50,7 @@ async function tick() {
         const i = Math.floor(completed / 4),
           view = views[completed % 4];
         await save(dir, `${i}-${view}.png`, await renderView(dir, spec, i, view));
-        finish("completed=completed+1,stage=?,due=?", completed + 1 === spec.count * 4 ? "proof" : "views", Date.now());
+        finish("completed=completed+1,stage=?,due=?", completed + 1 === spec.photos.length * 4 ? "proof" : "views", Date.now());
       } else if (stage === "model") {
         if (!row.task) {
           const task = await submit(dir, models);
@@ -66,7 +66,7 @@ async function tick() {
           await save(dir, models + ".glb", await download(state.url));
           finish(
             "models=models+1,stage=?,task=NULL,submitted=NULL,due=?,polling_errors=0",
-            models + 1 === spec.count ? "assemble" : "model",
+            models + 1 === spec.photos.length ? "assemble" : "model",
             Date.now(),
           );
         }
@@ -77,7 +77,8 @@ async function tick() {
             join(/* turbopackIgnore: true */ process.cwd(), "scripts", "bust-mesh.mjs"),
             dir,
             JSON.stringify({
-              count: spec.count,
+              count: spec.photos.length,
+              joint: spec.count === 2 && spec.photos.length === 1,
               base: spec.base,
               height: spec.height,
               inscription: spec.inscription,
