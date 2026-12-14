@@ -1,3 +1,7 @@
+import { after } from "next/server";
+import { revalidatePath } from "next/cache";
+import { one } from "@/lib/server/db";
+import { drainStringArt, retryStringArt } from "@/lib/string-art/jobs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Download } from "lucide-react";
@@ -5,12 +9,29 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { folder } from "@/lib/string-art/server";
 import { Card } from "./ui";
 
-type Summary = { lines: number; metres: number; style?: "printed" | "nail"; grams?: number; minutes?: number; parts: number; files: string[]; mm: number[] };
+type Summary = {
+  lines: number;
+  metres: number;
+  style?: "printed" | "nail";
+  grams?: number;
+  minutes?: number;
+  parts: number;
+  files: string[];
+  mm: number[];
+};
 const SHAPE: Record<string, string> = { circle: "წრე", square: "კვადრატი", heart: "გული" };
 
 /** Admin → request: the String Art preview, the frame to print and the winding instructions. */
 export async function StringArtFiles({ reference }: { reference: string }) {
   await requireAdmin();
+  const job = one<{ state: string }>("SELECT state FROM string_art_jobs WHERE reference=?", reference);
+  async function retry() {
+    "use server";
+    await requireAdmin();
+    retryStringArt(reference);
+    after(drainStringArt);
+    revalidatePath("/admin/requests/" + reference);
+  }
   const dir = folder(reference);
   const read = (f: string) => readFile(join(dir, f), "utf8").then(JSON.parse, () => null);
   const [params, summary, problem] = await Promise.all([
@@ -42,7 +63,12 @@ export async function StringArtFiles({ reference }: { reference: string }) {
                 <img src={url("preview.png")} alt="String Art" className="mb-1 aspect-square w-full rounded-lg object-contain" />
                 ესკიზი
               </a>
-              <a href={url("photo.jpg")} target="_blank" rel="noreferrer" className="rounded-xl border border-line p-1 text-center text-xs hover:border-brand">
+              <a
+                href={url("photo.jpg")}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-line p-1 text-center text-xs hover:border-brand"
+              >
                 <img src={url("photo.jpg")} alt="ფოტო" className="mb-1 aspect-square w-full rounded-lg object-cover" />
                 მყიდველის ფოტო
               </a>
@@ -74,8 +100,8 @@ export async function StringArtFiles({ reference }: { reference: string }) {
             </div>
             {print ? (
               <p className="rounded-lg bg-sun/15 p-3">
-                string-art.gcode.3mf მზა ბეჭდვის ფაილია Bambu Lab P2S-ისთვის (0.4 მმ საქშენი, PLA, Textured PEI): გახსენი Bambu Studio-ში და დააჭირე Print
-                plate. პარამეტრებს ნუ შეცვლი. ძაფები 200°C-ზე, სრული ვენტილატორით იჭიმება. გაციების შემდეგ აიღე ჩარჩოთი.
+                ფაილი მომზადებულია Bambu Lab P2S-ისთვის (0.4 მმ საქშენი, PLA, Textured PEI). ბეჭდვამდე Bambu Studio-ში გადაამოწმე პრინტერის
+                პროფილი და ტრაექტორია. პირველ ნიმუშზე შეამოწმე ხაზების დაჭიმულობა და სამაგრები.
               </p>
             ) : (
               <p className="rounded-lg bg-sun/15 p-3">
@@ -88,9 +114,24 @@ export async function StringArtFiles({ reference }: { reference: string }) {
             )}
           </>
         ) : (
-          <p className="rounded-lg bg-sun/15 p-3">
-            ფაილები ჯერ მზადდება ან ვერ მომზადდა. {problem && <code className="block break-all text-xs">{problem.slice(0, 300)}</code>}
-          </p>
+          <div className="rounded-lg bg-sun/15 p-3">
+            {job?.state === "failed" ? (
+              <form action={retry}>
+                <p>შეკვეთა შენახულია. ფაილები ვერ მომზადდა.</p>
+                <button type="submit" className="a-btn-ghost">
+                  ფაილების ხელახლა მომზადება
+                </button>
+              </form>
+            ) : (
+              <p>
+                {job?.state === "pending"
+                  ? "ფაილები მზადდება. რამდენიმე წამში განაახლე გვერდი."
+                  : problem
+                    ? "ფაილები ვერ მომზადდა."
+                    : "ფაილები ჯერ არ არის მზად."}
+              </p>
+            )}
+          </div>
         )}
       </div>
     </Card>

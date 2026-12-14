@@ -1,20 +1,30 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { adminConfigured, isAdmin } from "@/lib/admin/auth";
-import { run } from "@/lib/server/db";
+import { run, one, tx } from "@/lib/server/db";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { validPhone } from "@/lib/order-input";
-import { RES, pinCounts, pinStyle, printFits, printPins, printSizes, shapes, sizes, type Shape } from "@/lib/string-art/engine";
+import {
+  RES,
+  problem,
+  validSequence,
+  physicalPins,
+  pinCounts,
+  pinStyle,
+  printFits,
+  printPins,
+  printSizes,
+  shapes,
+  sizes,
+  type Shape,
+} from "@/lib/string-art/engine";
 import { folder, isReference, stringConfig } from "@/lib/string-art/server";
-import { notifyStringArt } from "@/lib/string-art/notify";
+import { drainStringArt, enqueue } from "@/lib/string-art/jobs";
 
 export const runtime = "nodejs";
-const exec = promisify(execFile);
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff" };
 const json = (value: unknown, status = 200) => NextResponse.json(value, { status, headers: privateHeaders });
 const fail = (code: string, status = 400) => json({ error: code }, status);
@@ -74,7 +84,10 @@ export async function POST(req: NextRequest) {
     locale = get("locale");
   let p: Record<string, unknown>;
   try {
+    if (get("params").length > 4096) return fail("fields");
     p = JSON.parse(get("params"));
+    if (!p || typeof p !== "object" || Array.isArray(p) || (p.kind !== undefined && !["print", "thread"].includes(String(p.kind))))
+      return fail("fields");
   } catch {
     return fail("fields");
   }
@@ -111,6 +124,8 @@ export async function POST(req: NextRequest) {
     notes.length > 500 ||
     !["ka", "en", "ru"].includes(locale) ||
     get("confirm") !== "yes" ||
+    get("consent") !== "yes" ||
+    (get("requestKey") && !/^[a-f0-9]{32}$/.test(get("requestKey"))) ||
     !shapes.includes(shape as never) ||
     !Number.isInteger(density) ||
     density < 1 ||
@@ -123,23 +138,79 @@ export async function POST(req: NextRequest) {
 
   const reference = "SA-" + randomBytes(6).toString("hex").toUpperCase();
   const dir = folder(reference);
+  const actualPins = kind === "print" ? physicalPins(shape as Shape, size, pins) : pins;
+  let submission: string;
   try {
     // Re-encode everything: exact size for the darkness map, no metadata on the photo.
     const t = sharp(Buffer.from(await target.arrayBuffer()), { limitInputPixels: RES * RES * 4 });
     const meta = await t.metadata();
     if (meta.width !== RES || meta.height !== RES) throw new Error("target");
-    const targetPng = await t.greyscale().png().toBuffer();
+    if (meta.format !== "png") throw Error("target");
+    // Keep quantised grayscale values unchanged across the browser/Node boundary.
+    const pixels = await t.removeAlpha().greyscale().raw().toBuffer();
+    let min = 255,
+      max = 0;
+    for (const v of pixels) {
+      min = Math.min(min, v);
+      max = Math.max(max, v);
+    }
+    if (max - min < 2) throw Error("empty target");
+    const path = get("sequence");
+    if (path.length > 24000) return fail("sequence");
+    const approved: unknown = path ? JSON.parse(path) : null;
+    if (path && !validSequence(problem({ kind, shape: shape as Shape, pins, size, density, target: pixels }), approved)) return fail("sequence");
+    const targetPng = await sharp(pixels, { raw: { width: RES, height: RES, channels: 1 } })
+      .png()
+      .toBuffer();
     const photoJpg = await sharp(Buffer.from(await photo.arrayBuffer()), { limitInputPixels: 48_000_000 })
       .rotate()
       .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 90 })
       .toBuffer();
+    submission = createHash("sha256")
+      .update(
+        JSON.stringify([
+          get("requestKey") || reference,
+          name,
+          phone,
+          address,
+          area,
+          notes,
+          locale,
+          kind,
+          shape,
+          size,
+          pins,
+          density,
+          threadColor,
+          frameColor,
+        ]),
+      )
+      .update(JSON.stringify(approved))
+      .update(pixels)
+      .update(photoJpg)
+      .digest("hex");
+    const previous = one<{ reference: string }>("SELECT reference FROM string_art_jobs WHERE submission=?", submission);
+    if (previous) return json(previous);
     await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (approved) await writeFile(join(dir, "approved.json"), JSON.stringify(approved), { mode: 0o600 });
     await writeFile(join(dir, "target.png"), targetPng, { mode: 0o600 });
     await writeFile(join(dir, "photo.jpg"), photoJpg, { mode: 0o600 });
     await writeFile(
       join(dir, "params.json"),
-      JSON.stringify({ kind, shape, size, pins, density, threadColor, frameColor, adjust: p.adjust ?? null }),
+      JSON.stringify({
+        kind,
+        shape,
+        size,
+        pins: actualPins,
+        preset: pins,
+        density,
+        threadColor,
+        frameColor,
+        adjust: p.adjust ?? null,
+        consent: true,
+        version: 2,
+      }),
     );
   } catch {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -153,7 +224,12 @@ export async function POST(req: NextRequest) {
   const shapeName = { circle: "წრე", square: "კვადრატი", heart: "გული" }[shape] ?? shape;
   const items = [
     kind === "print"
-      ? { title: "ბეჭდვადი String Art", variant: `${size / 10} სმ · ${shapeName} · ${pins} ქინძისთავი · ${threadColor === "white" ? "თეთრი" : "შავი"} PLA`, qty: 1, lineTotal: price }
+      ? {
+          title: "ბეჭდვადი String Art",
+          variant: `${size / 10} სმ · ${shapeName} · ${actualPins} ქინძისთავი · ${threadColor === "white" ? "თეთრი" : "შავი"} PLA`,
+          qty: 1,
+          lineTotal: price,
+        }
       : {
           title: "String Art",
           variant: `${size / 10} სმ · ${shapeName} · ${pins} ლურსმანი · ${threadColor === "white" ? "თეთრი" : "შავი"} ძაფი · ჩარჩო ${frameColor}`,
@@ -169,65 +245,53 @@ export async function POST(req: NextRequest) {
   ]
     .filter(Boolean)
     .join("\n");
-  run(
-    `INSERT INTO requests(id,created_at,updated_at,status,name,phone,address,notes,items,total,has_quote,photos,locale)
+  try {
+    const id = tx(() => {
+      // Another tab may have completed the same submission while we wrote its images.
+      const duplicate = one<{ reference: string }>("SELECT reference FROM string_art_jobs WHERE submission=?", submission);
+      if (duplicate) return duplicate.reference;
+      run(
+        `INSERT INTO requests(id,created_at,updated_at,status,name,phone,address,notes,items,total,has_quote,photos,locale)
  VALUES (?,?,?,'new',?,?,?,?,?,?,?,?,?)`,
-    reference,
-    now,
-    now,
-    name,
-    phone,
-    address,
-    details,
-    JSON.stringify(items),
-    price === null ? null : Math.round((price + delivery) * 100) / 100,
-    Number(price === null),
-    JSON.stringify([`string-art/${reference}/photo.jpg`]),
-    locale,
-  );
-
-  // The frame and the instructions take a few seconds: made after the response, then sent to Telegram.
-  after(async () => {
-    let summary = null,
-      problem = "";
-    try {
-      const { stdout } = await exec(
-        process.execPath,
-        [
-          "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-          join(/* turbopackIgnore: true */ process.cwd(), "scripts", kind === "print" ? "string-art-print.mjs" : "string-art-mesh.mjs"),
-          dir,
-          JSON.stringify(
-            kind === "print" ? { shape, size, pins, density, threadColor, reference } : { shape, size, pins, density, threadColor, reference },
-          ),
-        ],
-        { timeout: 240_000, maxBuffer: 1_000_000, env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot } },
+        reference,
+        now,
+        now,
+        name,
+        phone,
+        address,
+        details,
+        JSON.stringify(items),
+        price === null ? null : Math.round((price + delivery) * 100) / 100,
+        Number(price === null),
+        JSON.stringify([`string-art/${reference}/photo.jpg`]),
+        locale,
       );
-      summary = JSON.parse(stdout.trim().split("\n").at(-1) ?? "null");
-      await writeFile(join(dir, "summary.json"), JSON.stringify(summary));
-    } catch (error) {
-      problem = String((error as Error).message ?? error).split("\n").find((l) => /Error/.test(l)) ?? "mesh";
-      await writeFile(join(dir, "problem.txt"), String((error as Error).message ?? error).slice(0, 4000)).catch(() => {});
-      console.error("[string-art] files failed for", reference, problem);
+
+      enqueue(reference, submission, {
+        kind,
+        shape,
+        size,
+        pins: actualPins,
+        preset: pins,
+        density,
+        threadColor,
+        frameColor,
+        price,
+        delivery,
+        area: area as "tbilisi" | "regions",
+        notes,
+      });
+      return reference;
+    });
+    if (id !== reference) {
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+      return json({ reference: id });
     }
-    await notifyStringArt({
-      reference,
-      kind,
-      name,
-      phone,
-      address,
-      area: area as "tbilisi" | "regions",
-      notes,
-      shape,
-      size,
-      pins,
-      threadColor,
-      frameColor,
-      price,
-      delivery,
-      summary,
-      problem,
-    }).catch(() => {});
-  });
+  } catch (error) {
+    console.error("[string-art] order could not be stored", reference, error);
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    return fail("storage", 503);
+  }
+  after(drainStringArt);
   return json({ reference });
 }

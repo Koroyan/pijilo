@@ -6,4 +6,6 @@ export async function register() {
   startBot();
   const { startBustWorker } = await import("./lib/bust/worker");
   startBustWorker();
+  const { startStringArt } = await import("./lib/string-art/jobs");
+  startStringArt();
 }

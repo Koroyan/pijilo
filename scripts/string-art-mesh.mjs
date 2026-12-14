@@ -3,7 +3,7 @@
 // Reads <dir>/target.png (RES×RES darkness, written by the order route). Writes:
 //   sequence.json, instructions.txt, preview.png, frame.stl (one piece) or frame-1…4.stl (4 parts)
 // and prints a JSON summary. Units: millimetres, Z up. Isolated CPU process; never runs user code.
-import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Module from "manifold-3d";
@@ -28,7 +28,12 @@ const R = E.RES;
 const { data, info } = await sharp(join(dir, "target.png")).greyscale().raw().toBuffer({ resolveWithObject: true });
 check(info.width === R && info.height === R, "target size");
 const target = new Uint8Array(data.buffer, data.byteOffset, R * R);
-const { sequence } = E.solveAll(E.problem({ shape, pins: n, size, density, target }));
+const plan = E.problem({ shape, pins: n, size, density, target });
+const approved = join(dir, "approved.json");
+// Reproduce the exact path the customer saw, even across JS runtimes.
+// Legacy orders and standalone jobs compute from the stored target instead.
+const sequence = existsSync(approved) ? JSON.parse(readFileSync(approved, "utf8")) : E.solveAll(plan).sequence;
+check(E.validSequence(plan, sequence), "invalid pin sequence");
 const metres = E.threadMetres(shape, n, sequence, size);
 const save = (name, bytes) => {
   writeFileSync(join(dir, name + ".part"), bytes);

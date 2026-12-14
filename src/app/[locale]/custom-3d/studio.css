@@ -846,7 +846,7 @@ a.hub-card:focus-visible {
   padding: 6px 14px;
   border-radius: 99px;
 }
-.sa-views button[aria-selected="true"] {
+.sa-views button[aria-pressed="true"] {
   background: #fff;
   color: var(--pine);
 }
@@ -945,4 +945,270 @@ a.hub-card:focus-visible {
 .b-choice.sa-pins button:disabled {
   cursor: not-allowed;
   opacity: 0.35;
+}
+
+/* Keep the crop square on small screens so the pointer and image coordinates agree. */
+.sa-studio .sa-picture {
+  aspect-ratio: 1;
+}
+.sa-studio .sa-canvas:not(.drag) {
+  touch-action: auto;
+}
+.sa-empty > img {
+  width: 89%;
+  height: 89%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.sa-empty span,
+.sa-sample-label,
+.sa-tools,
+.sa-copy,
+.sa-copy button,
+.sa-start,
+.sa-start button,
+.sa-ai summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sa-empty span {
+  position: absolute;
+  bottom: 6%;
+  background: var(--pine);
+  color: white;
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 28px;
+  box-shadow: 0 3px 15px #0e211e40;
+}
+.sa-studio label:focus-within:is(.b-drop-file, .sa-empty) {
+  outline: 3px solid #bf6b26;
+  outline-offset: -4px;
+}
+.sa-sample-label {
+  justify-content: center;
+}
+.sa-sample-label .sa-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--pine);
+}
+.sa-studio .b-drop-file.primary {
+  background: var(--pine);
+  color: white;
+  border: 0;
+  cursor: pointer;
+}
+.sa-studio .b-drop-file.primary:hover {
+  background: #2d5750;
+}
+.sa-studio .b-drop-file input[type="file"] {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+.sa-dragging .sa-picture {
+  outline: 4px dashed #43746b;
+  outline-offset: 4px;
+}
+.sa-views {
+  white-space: nowrap;
+}
+.sa-tools {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.sa-tools button,
+.sa-dialog button {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
+  width: 40px;
+  height: 40px;
+  background: #0c2626d6;
+}
+.sa-dialog {
+  position: fixed;
+  margin: auto;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 96dvh;
+  border-radius: 16px;
+  border: 0;
+  padding: 0;
+}
+.sa-dialog img {
+  width: min(94vw, 94dvh);
+  height: auto;
+}
+.sa-dialog::backdrop {
+  background: #0d201feb;
+}
+.sa-dialog button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.sa-start {
+  margin-top: -10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sa-start button,
+.sa-copy a {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pine);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+.sa-ai,
+.sa-tip {
+  min-width: 0;
+  border-radius: 17px;
+  background: #e8f1eb;
+  color: var(--pine);
+}
+.sa-ai summary {
+  cursor: pointer;
+  padding: 17px;
+  font-weight: 700;
+  list-style: none;
+}
+.sa-ai summary::-webkit-details-marker {
+  display: none;
+}
+.sa-ai summary svg {
+  flex: none;
+}
+.sa-ai summary svg:last-child {
+  margin-left: auto;
+}
+.sa-ai[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.sa-ai summary small,
+.sa-tip small {
+  display: block;
+  margin-top: 3px;
+}
+.sa-ai > div {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  border-top: 1px solid #17443723;
+  padding: 16px;
+}
+.sa-ai p,
+.sa-tip {
+  font-size: 14px;
+}
+.sa-studio .sa-ai textarea {
+  font:
+    14px/1.5 var(--font-sans, system-ui),
+    sans-serif;
+  width: 100%;
+  resize: vertical;
+  margin: 0;
+}
+.sa-copy {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sa-copy button {
+  border-radius: 12px;
+  padding: 12px 15px;
+  background: var(--pine);
+  color: white;
+  font-size: 13px;
+  font-weight: 650;
+}
+.sa-tip {
+  padding: 15px 18px;
+  background: #f5f1ea;
+}
+.sa-studio .sa-warning {
+  padding: 12px;
+  background: #fff0cd;
+  border-radius: 12px;
+  color: #744616;
+}
+.sa-studio .b-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sa-studio .b-choice button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sa-studio .sa-presets button,
+.sa-ai .b-choice button {
+  font-size: 13px;
+  padding: 12px 5px;
+}
+.sa-studio .b-choice.sa-pins {
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+}
+.sa-studio .sa-picture canvas {
+  position: absolute;
+  inset: 0;
+}
+@media (max-width: 600px) {
+  .sa-views {
+    bottom: 9px;
+    gap: 1px;
+  }
+  .sa-views button {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .sa-studio .b-stack {
+    gap: 16px;
+  }
+  .sa-studio .sa-ai summary {
+    padding: 13px;
+    font-size: 14px;
+  }
+  .sa-studio .b-main {
+    font-size: 14px;
+  }
+  .sa-tools {
+    top: 9px;
+    right: 9px;
+  }
+}
+.sa-empty > img {
+  border-radius: 50%;
+}
+.sa-canvas.sa-distance {
+  transform: scale(0.55);
+  filter: blur(0.75px);
+}
+.sa-far {
+  font-size: 13px;
+  color: var(--pine);
+  border: 1px solid var(--edge);
+  padding: 9px 16px;
+  border-radius: 24px;
+  display: block;
+  margin: 6px auto;
+}
+.sa-far[aria-pressed="true"] {
+  background: var(--sage);
+}
+@media (max-width: 600px) {
+  .sa-studio .sa-shapes button {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .sa-shapes svg {
+    width: 19px;
+    height: 19px;
+  }
 }

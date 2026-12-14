@@ -184,6 +184,17 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS bust_owner ON bust_jobs(owner,created);
   CREATE TABLE IF NOT EXISTS bust_usage(day TEXT PRIMARY KEY, portraits INTEGER NOT NULL);
   `,
+  `
+  CREATE TABLE IF NOT EXISTS string_art_jobs (
+    reference TEXT PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    submission TEXT UNIQUE NOT NULL,
+    payload TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    due INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS string_art_work ON string_art_jobs(state, due);
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

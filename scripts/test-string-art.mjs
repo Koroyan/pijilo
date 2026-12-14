@@ -61,7 +61,8 @@ assert.equal(E.linesFor(3, 200), budget / 2, "a frame half the size gets half th
 const lum = new Float32Array(R * R).fill(0.97);
 for (let y = 0; y < R; y++)
   for (let x = 0; x < R; x++)
-    if (Math.hypot(x - R / 2, y - R * 0.45) < R * 0.3 || (y > R * 0.7 && Math.abs(x - R / 2) < R * 0.35)) lum[y * R + x] = 0.45 + 0.1 * Math.sin(x / 7);
+    if (Math.hypot(x - R / 2, y - R * 0.45) < R * 0.3 || (y > R * 0.7 && Math.abs(x - R / 2) < R * 0.35))
+      lum[y * R + x] = 0.45 + 0.1 * Math.sin(x / 7);
 const subj = E.subject(lum);
 assert.ok(subj && subj[R * 5 + 5] === 0 && subj[(R / 2) * R + R / 2] === 1, "plain background detected");
 const prepared = E.prepare(lum, E.defaultAdjust, subj);
@@ -156,9 +157,24 @@ try {
   console.log("Files: circle (one piece), square and heart (four keyed parts), all fit the bed");
 
   // 2b. Printed String Art: a ready Bambu Lab P2S .gcode.3mf.
-  assert.equal(E.printFits("square", 250, 240), false, "a 25 cm square would reach the P2S's excluded corner");
+  assert.equal(E.printFits("square", 250, 800), false, "a 25 cm square would reach the P2S's excluded corner");
   assert.equal(E.printFits("circle", 150, 800), true);
-  assert.ok(E.physicalPins("circle", 150, 800) < 800, "800 anchors share pins 1.22 mm apart on a 15 cm ring");
+  assert.ok(E.physicalPins("circle", 150, 800) < 800, "the printed path is limited by the physical pins");
+  for (const shape of E.shapes)
+    for (const size of E.printSizes)
+      for (const preset of E.printPins) {
+        if (!E.printFits(shape, size, preset)) continue;
+        const { centres, launches } = E.printLayout(shape, size, preset);
+        const half = E.spanOf("print", size) / 2;
+        for (let i = 0; i < centres.length; i++) {
+          const [x, y] = centres[i];
+          assert.ok(Math.abs(Math.hypot(launches[i][0] - x, launches[i][1] - y) * half - 0.53) < 1e-6);
+          for (let j = 0; j < i; j++) {
+            const [u, v] = centres[j];
+            assert.ok(Math.hypot(x - u, y - v) * half >= 1.22, "physical pins never overlap, even near the heart cleft");
+          }
+        }
+      }
   for (const [shape, size, pins] of [
     ["circle", 250, 800],
     ["heart", 150, 300],
@@ -180,6 +196,31 @@ try {
       ),
     );
     assert.deepEqual(out.files, ["string-art.gcode.3mf"]);
+    const walk = JSON.parse(readFileSync(join(dir, "sequence.json"), "utf8"));
+    const p = E.problem({ kind: "print", shape, size, pins, density: 2, target });
+    assert.equal(walk.pins, p.pins);
+    assert.deepEqual(walk.sequence, E.solveAll(p).sequence, "the production path matches the browser");
+    assert.equal(out.lines, E.budget("print", 2, size));
+    const edges = new Set();
+    for (let k = 1; k < walk.sequence.length; k++) {
+      const a = walk.sequence[k - 1],
+        b = walk.sequence[k];
+      assert.ok(a >= 0 && b >= 0 && a < p.pins && b < p.pins && a !== b);
+      const edge = Math.min(a, b) * p.pins + Math.max(a, b);
+      assert.ok(!edges.has(edge), "no physical segment twice");
+      edges.add(edge);
+      if (shape === "heart") {
+        const [x, y] = p.points[a],
+          [u, v] = p.points[b];
+        for (let j = 1; j < 50; j++) {
+          const col = Math.floor(((x + ((u - x) * j) / 50 + 1) * (R - 1)) / 2);
+          const row = Math.floor(((y + ((v - y) * j) / 50 + 1) * (R - 1)) / 2);
+          assert.equal(p.inside[row * R + col], 1, "strand stays inside the heart");
+        }
+      }
+    }
+    const pixels = await sharp(join(dir, "preview.png")).ensureAlpha().raw().toBuffer();
+    assert.ok(pixels.equals(Buffer.from(E.printPreview(shape, size, pins, walk.sequence))), "shared pixel-exact printed preview");
     const entries = unzip(readFileSync(join(dir, "string-art.gcode.3mf")));
     for (const name of [
       "[Content_Types].xml",
@@ -200,6 +241,19 @@ try {
     assert.match(gcode, /; MACHINE_START_GCODE_END[\s\S]*; MACHINE_END_GCODE_START/);
     const spans = gcode.split("\n").filter((l) => / F3726$/.test(l)).length;
     assert.equal(spans, out.lines * 2, `${shape} ${size}: every line is one strand (rise + span)`);
+    const travel = Array.from(gcode.matchAll(/^G1 X([\d.]+) Y([\d.]+).* F3726$/gm), (m) => [Number(m[1]), Number(m[2])]);
+    const radius = E.spanOf("print", size) / 2;
+    const bed = p.points.map(([x, y]) => [128 + x * radius, 128 - y * radius]);
+    for (let k = 1; k < walk.sequence.length; k++) {
+      const a = bed[walk.sequence[k - 1]],
+        b = bed[walk.sequence[k]];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let axis = 0; axis < 2; axis++) {
+        const inset = (0.8 * (b[axis] - a[axis])) / d;
+        assert.ok(Math.abs(travel[2 * k - 2][axis] - a[axis] - inset) < 0.00051, "launch matches preview");
+        assert.ok(Math.abs(travel[2 * k - 1][axis] - b[axis] + inset) < 0.00051, "landing matches preview");
+      }
+    }
     // Nothing outside the 256 mm bed or into the excluded front-left corner; strands stay low.
     for (const l of gcode.slice(gcode.indexOf("; MACHINE_START_GCODE_END"), gcode.indexOf("; MACHINE_END_GCODE_START")).split("\n")) {
       const m = l.match(/^G[01] X([\d.]+) Y([\d.]+)/);
@@ -244,6 +298,7 @@ try {
       BUST_AI_ENABLED: "false",
       OPENAI_API_KEY: "",
       TRIPO_API_KEY: "",
+      STRING_ORDER_LIMIT: "50",
       STRING_PRICE_300: "180",
       NEXT_TELEMETRY_DISABLED: "1",
     },
@@ -272,18 +327,25 @@ try {
       address: "Test 1",
       notes: "გთხოვთ შეფუთვა",
       confirm: "yes",
+      consent: "yes",
       locale: "ka",
     };
     const photo = [readFileSync("public/samples/photo.webp"), "image/webp", "photo.webp"];
     const smallTarget = [await sharp(targetPng).resize(100, 100).png().toBuffer(), "image/png", "target.png"];
     assert.equal(
-      (await order({ ...contact, params: JSON.stringify({ ...params, pins: 999 }) }, { target: [targetPng, "image/png", "t.png"], photo })).status,
+      (await order({ ...contact, params: JSON.stringify({ ...params, pins: 999 }) }, { target: [targetPng, "image/png", "t.png"], photo }))
+        .status,
       400,
     );
     assert.equal((await order({ ...contact, params: JSON.stringify(params) }, { target: smallTarget, photo })).status, 400);
-    const res = await order({ ...contact, params: JSON.stringify(params) }, { target: [targetPng, "image/png", "t.png"], photo });
+    const input = { target: [targetPng, "image/png", "t.png"], photo };
+    const fields = { ...contact, requestKey: randomUUID().replaceAll("-", ""), params: JSON.stringify(params) };
+    assert.equal((await order({ ...fields, params: "null" }, input)).status, 400);
+    assert.equal((await order({ ...fields, consent: "" }, input)).status, 400);
+    const [res, again] = await Promise.all([order(fields, input), order(fields, input)]);
     assert.equal(res.status, 200);
     const { reference } = await res.json();
+    assert.equal((await again.json()).reference, reference, "simultaneous retries return one order");
     assert.match(reference, /^SA-[0-9A-F]{12}$/);
     // The owner's files are private.
     assert.equal((await fetch(`${url}?ref=${reference}&file=instructions.txt`)).status, 404);
@@ -313,14 +375,32 @@ try {
       ).status,
       400,
     );
-    const printed = await order({ ...contact, params: JSON.stringify(printParams) }, { target: [targetPng, "image/png", "t.png"], photo });
+    const approved = E.solveAll(E.problem({ ...printParams, target })).sequence;
+    const printFields = { ...contact, params: JSON.stringify(printParams) };
+    const forged = approved.slice();
+    forged[5] = 999;
+    assert.equal((await order({ ...printFields, sequence: JSON.stringify(forged) }, input)).status, 400);
+    const printed = await order({ ...printFields, sequence: JSON.stringify(approved) }, input);
     assert.equal(printed.status, 200);
     const printRef = (await printed.json()).reference;
     for (let i = 0; i < 120 && !sent.some((m) => m.latin.includes(`PIJILO-${printRef}-string-art.gcode.3mf`)); i++) await wait(500);
     const printDetails = sent.find((m) => m.method === "sendMessage" && m.text.includes(printRef));
-    assert.ok(printDetails && printDetails.text.includes("ბეჭდვადი String Art") && printDetails.text.includes("500 ქინძისთავი"), "printed order details");
+    assert.ok(
+      printDetails &&
+        printDetails.text.includes("ბეჭდვადი String Art") &&
+        printDetails.text.includes(`${E.physicalPins("circle", 150, 500)} ქინძისთავი`),
+      "printed order details",
+    );
+    const approvedDir = join(data, "uploads", "string-art", printRef);
+    assert.deepEqual(JSON.parse(readFileSync(join(approvedDir, "approved.json"), "utf8")), approved);
+    assert.deepEqual(JSON.parse(readFileSync(join(approvedDir, "sequence.json"), "utf8")).sequence, approved);
     const printFiles = sent.find((m) => m.latin.includes(`PIJILO-${printRef}-string-art.gcode.3mf`));
     assert.ok(printFiles && printFiles.latin.includes(`PIJILO-${printRef}-print.txt`), "print file and instructions to Telegram");
+    assert.equal(
+      sent.filter((m) => m.method === "sendMessage" && m.text.includes(reference)).length,
+      1,
+      "only one notification for a repeated submission",
+    );
     console.log("Printed order: validated (no 25 cm square), .gcode.3mf and instructions to Telegram");
   } finally {
     server.kill();

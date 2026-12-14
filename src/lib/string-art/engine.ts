@@ -5,22 +5,7 @@
  * preview), in the Next server and in scripts/string-art-mesh.mjs (Node strips the types). So the
  * customer's preview, the owner's winding instructions and the printed frame always agree.
  *
- * Method: greedy error minimisation, the approach used across string-art research and open-source
- * tools, with refinements measured on test portraits:
- *   - a plain background (studio photos, AI portraits) is found and left without thread, so every
- *     line goes to the person;
- *   - the target is close to linear light (threads mix with the wall by area, photos are
- *     gamma-encoded), so mid-tones get the thread they need instead of a washed-out face;
- *   - threads overlap like real ones (coverage c ← c + w·(1 − c)) and diagonals cover √2 more;
- *   - each chord is scored by its total drop in squared error, so pixels that are already dark
- *     enough count against it;
- *   - errors on outlines (eyes, lips, nose) weigh more, keeping the features crisp;
- *   - the walk is planned for a line budget (density) rather than for the thread's exact darkness.
- *     A face drawn with ~2500 lines reads far better than the ~1000 an exact tone match allows: the
- *     finished piece is a little darker than the photo, the way professional string art is.
- * From the current pin every allowed chord is scored, the best is taken and the walk continues from
- * its far pin. Chords between near neighbours and repeated chords are not allowed; the walk stops
- * when no chord would still improve the picture.
+ * Each step maximises mean residual contrast along a feasible strand.
  */
 
 export type Shape = "circle" | "square" | "heart";
@@ -94,15 +79,18 @@ export const weightFor = (size: number) => Math.min(1, Math.max(0.05, (frame.wid
 export type Kind = "thread" | "print";
 export const printSizes = [150, 200, 250];
 /**
- * Anchor points along the rim. Physical pins stand 1.22 mm apart (each ~1.1 mm wide); with more
- * anchors than that, neighbouring anchors share a pin, as on stringart3d.com (its 800-point setting
- * on a 12 cm ring has ~300 pins). More anchors give the walk finer angles to choose from.
+ * Resolution presets are capped at the physical capacity of each frame.
  */
 export const printPins = [300, 500, 800];
 /** mm: rim width, pin line distance from the rim's inner edge, rim height, pin height, strand. */
 export const printFrame = { band: 5, pinIn: 1.8, ring: 2.4, pin: 0.6, strand: 0.1 };
 /** The physical pins printed for `n` anchors. */
-export const physicalPins = (shape: Shape, size: number, n: number) => Math.min(n, Math.floor(pinPerimeterAt(shape, spanOf("print", size)) / 1.22));
+export function physicalPins(shape: Shape, size: number, n: number) {
+  const max = Math.floor(pinPerimeterAt(shape, spanOf("print", size)) / (shape === "heart" ? 1.25 : 1.221));
+  // A pin at each corner prevents two pins on adjacent edges crowding one another.
+  const multiple = shape === "square" ? 8 : shape === "heart" ? 2 : 1;
+  return Math.floor(Math.min(n, max) / multiple) * multiple;
+}
 /** A 25 cm square would reach the P2S's excluded front-left corner (the nozzle wiper): squares stop at 20 cm. */
 export const printFits = (shape: Shape, size: number, n: number) => printPins.includes(n) && !(shape === "square" && size > 200);
 /**
@@ -121,29 +109,37 @@ export function budget(kind: Kind, density: number, size: number): number {
   const step = printSteps[Math.min(4, Math.max(0, Math.round(density) - 1))];
   return step;
 }
-/** Average chord length (× RES) the walk ends up using, measured per shape. */
-const chordLength: Record<Shape, number> = { circle: 0.9, square: 1, heart: 0.69 };
-/**
- * The darkness one line is planned with, so that the walk uses about `lines` lines: the picture's
- * total darkness over what one line lays down (0.65: overlaps and pixels already dark enough, measured
- * on portraits). Never heavier than the real line, never so light the piece turns black (¼).
- */
-export function planWeight(shape: Shape, real: number, lines: number, target: Uint8Array): number {
-  const inside = mask(shape);
+/** Count and sample the real pins, including when a size cannot fit the requested preset. */
+export function printLayout(shape: Shape, size: number, requested: number) {
+  const centres = pins(shape, physicalPins(shape, size, requested));
+  const n = centres.length,
+    inset = (0.53 * 2) / spanOf("print", size);
+  // Clockwise outline in image coordinates. The print writer reflects y into bed coordinates.
+  const launches = centres.map(([x, y], i) => {
+    const [ax, ay] = centres[(i + n - 1) % n],
+      [bx, by] = centres[(i + 1) % n];
+    const factor = inset / Math.hypot(bx - ax, by - ay);
+    return [x - (by - ay) * factor, y + (bx - ax) * factor];
+  });
+  return { centres, launches };
+}
+export const strandWidth = (length: number) => printFrame.strand + 0.02 * Math.min(1, Math.max(0, (length - 110) / 130));
+
+/** Estimate the ink budget in the visible area, in units of one working pixel. */
+export function planWeight(shape: Shape, real: number, lines: number, target: Uint8Array, inside = mask(shape)): number {
   let ink = 0;
   for (let i = 0; i < RES * RES; i++) if (inside[i]) ink += target[i] / 255;
-  return Math.min(real, Math.max(real * 0.25, ink / (0.65 * chordLength[shape] * RES * lines)));
+  return Math.min(real, Math.max(real * 0.25, ink / (0.76 * RES * lines)));
 }
-/** The walk for a piece and density: planned weight and a line cap 30 % above the budget. */
 export function problem(o: { shape: Shape; pins: number; size: number; density: number; target: Uint8Array; kind?: Kind }): Problem {
   const kind = o.kind ?? "thread";
   const lines = budget(kind, o.density, o.size);
-  const weight = planWeight(o.shape, realWeight(kind, o.size), lines, o.target);
-  // Printed strands stop at the budget: Bambu Studio's preview stalls on much over ~1500 strands.
-  return { shape: o.shape, pins: o.pins, lines: kind === "print" ? lines : Math.round(lines * 1.3), weight, target: o.target };
+  const inside = mask(o.shape);
+  const weight = planWeight(o.shape, realWeight(kind, o.size), lines, o.target, inside);
+  const points = kind === "print" ? printLayout(o.shape, o.size, o.pins).launches : pins(o.shape, o.pins);
+  return { shape: o.shape, pins: points.length, lines, weight, inside, points, target: o.target };
 }
-/** Chords between pins closer than this (around the outline) add nothing but clutter at the edge. */
-export const minSkip = (n: number) => Math.max(8, Math.round(n * 0.15));
+export const minSkip = (n: number) => Math.max(8, Math.round(n * 0.08));
 
 /** A dense outline in normalised coordinates (fits [-1,1]², y down), from the top centre, clockwise. */
 export function outline(shape: Shape): number[][] {
@@ -170,20 +166,44 @@ export function outline(shape: Shape): number[][] {
       for (let k = 0; k < steps; k++) pts.push([ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps]);
     }
   } else {
-    // The classic heart curve, upright (lobes at the top), starting at the cleft between the lobes.
-    const raw: number[][] = [];
-    for (let k = 0; k < n; k++) {
-      const t = (2 * Math.PI * k) / n;
-      raw.push([16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]);
+    // Two mirrored lobes with rounded transitions. The analytic heart has two
+    // cusps where otherwise well-spaced pins almost coincide across the tip.
+    const side = [
+      [
+        [0, -0.59],
+        [0.09, -0.59],
+        [0.16, -0.9],
+        [0.47, -0.9],
+      ],
+      [
+        [0.47, -0.9],
+        [0.8, -0.9],
+        [1, -0.67],
+        [1, -0.37],
+      ],
+      [
+        [1, -0.37],
+        [1, 0.12],
+        [0.37, 0.58],
+        [0.12, 0.84],
+      ],
+      [
+        [0.12, 0.84],
+        [0.04, 0.92],
+        [0.04, 0.92],
+        [0, 0.92],
+      ],
+    ];
+    for (const [a, b, c, d] of side)
+      for (let k = 0; k < n / 8; k++) {
+        const t = (k * 8) / n,
+          u = 1 - t;
+        pts.push([0, 1].map((j) => u * u * u * a[j] + 3 * u * u * t * b[j] + 3 * u * t * t * c[j] + t * t * t * d[j]));
+      }
+    for (let k = pts.length; k > 0; k--) {
+      const [x, y] = pts[k] ?? [0, 0.92];
+      pts.push([-x, y]);
     }
-    let y0 = Infinity,
-      y1 = -Infinity;
-    for (const [, y] of raw) {
-      y0 = Math.min(y0, y);
-      y1 = Math.max(y1, y);
-    }
-    const yc = (y0 + y1) / 2;
-    for (const [x, y] of raw) pts.push([x / 16, (y - yc) / 16]);
   }
   return pts;
 }
@@ -211,9 +231,6 @@ export function pins(shape: Shape, n: number): number[][] {
   return out;
 }
 
-/** Feature emphasis in the error: outlines (eyes, lips, nose, jaw) count 4× a flat area at most. */
-const IMPORTANCE = 3;
-
 /** Normalised → working pixel coordinates. */
 const toPx = (v: number) => ((v + 1) / 2) * (RES - 1);
 
@@ -232,8 +249,7 @@ export function mask(shape: Shape): Uint8Array {
     }
     xs.sort((a, b) => a - b);
     for (let k = 0; k + 1 < xs.length; k += 2)
-      for (let col = Math.max(0, Math.ceil(xs[k] - 0.5)); col <= Math.min(RES - 1, Math.floor(xs[k + 1] - 0.5)); col++)
-        m[row * RES + col] = 1;
+      for (let col = Math.max(0, Math.ceil(xs[k] - 0.5)); col <= Math.min(RES - 1, Math.floor(xs[k + 1] - 0.5)); col++) m[row * RES + col] = 1;
   }
   return m;
 }
@@ -255,7 +271,7 @@ export type Adjust = {
   /** Leave a plain background (white wall, studio or AI portrait) without thread. */
   background?: boolean;
 };
-export const defaultAdjust: Adjust = { brightness: 0, contrast: 1.3, detail: 0.5, invert: false, focus: 0.5, background: true };
+export const defaultAdjust: Adjust = { brightness: 0, contrast: 1.22, detail: 0.7, invert: false, focus: 0.6, background: true };
 
 /**
  * A plain background, found by flooding in from the photo's edge through pixels close to the edge's
@@ -273,8 +289,7 @@ export function subject(lum: Float32Array): Float32Array | null {
 export function backdrop(lum: Float32Array, w: number, h: number): Uint8Array | null {
   const n = w * h;
   const ring: number[] = [];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) ring.push(y * w + x);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) ring.push(y * w + x);
   const ref = ring.map((i) => lum[i]).sort((a, b) => a - b)[ring.length >> 1];
   const TOL = 0.1,
     STEP = 0.05;
@@ -331,35 +346,27 @@ export function prepare(lum: Float32Array, adj: Adjust, subj?: Float32Array | nu
     return 1;
   };
   const lo = level(0.01),
-    hi = Math.max(lo + 0.05, level(0.99));
-  const v = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const s = (lum[i] - lo) / (hi - lo);
-    v[i] = Math.min(1, Math.max(0, (s - 0.5) * adj.contrast + 0.5 + adj.brightness));
-  }
-  // Local contrast: a 5×5 box blur (two passes of a 3-tap box) as the base.
-  const blur = boxBlur(boxBlur(v));
+    hi = level(0.99);
   const out = new Uint8Array(n);
+  if (!count) return out;
+  const v = new Float32Array(n);
+  // Preserve very pale and ink-on-white drawings when the percentiles coincide.
+  const clamp = (x: number) => Math.max(0, Math.min(1, x));
+  for (let i = 0; i < n; i++) {
+    const light = hi - lo < 0.12 ? lum[i] : clamp((lum[i] - lo) / (hi - lo));
+    v[i] = adj.invert ? light : 1 - light;
+  }
+  // Separate dark marks (eyebrows, eyelids, nostrils, lips) from broader shadows. A
+  // small denoising pass keeps grain from competing for the same limited strands.
+  const fine = boxBlur(v),
+    mid = average(fine, 6),
+    broad = average(mid, 26);
   for (let y = 0; y < RES; y++)
     for (let x = 0; x < RES; x++) {
       const i = y * RES + x;
-      const xm = x > 0 ? i - 1 : i,
-        xp = x < RES - 1 ? i + 1 : i,
-        ym = y > 0 ? i - RES : i,
-        yp = y < RES - 1 ? i + RES : i;
-      const gx = v[xp] - v[xm],
-        gy = v[yp] - v[ym];
-      const edge = Math.min(1, Math.hypot(gx, gy) * 2.2);
-      const sharp = Math.min(1, Math.max(0, v[i] + adj.detail * 1.4 * (v[i] - blur[i])));
-      // Threads mix with the wall by area, i.e. in linear light, while photo values are gamma-encoded:
-      // a mid-grey (0.5) reflects only ~22 % of the light. 1.6 rather than the full 2.2 keeps skin
-      // lighter than the features, which measured clearer on portraits.
-      const light = sharp ** 1.6;
-      let dark = adj.invert ? light : 1 - light;
-      // Outlines drawn as extra thread: dark lines suit black thread (a sketch). With light thread they
-      // would draw bright rims round the eyes and the face, like an X-ray: there the local contrast
-      // above carries the features.
-      if (!adj.invert) dark += adj.detail * 0.45 * edge;
+      const accent = (fine[i] - mid[i]) * 1.2 + (fine[i] - broad[i]) * 1.0;
+      const tone = (fine[i] - 0.5) * adj.contrast + 0.5 + (adj.invert ? 1 : -1) * adj.brightness;
+      let dark = clamp(0.94 * tone + adj.detail * accent * 0.48) ** 1.48;
       // Focus: full strength on the faces (or the middle), fading smoothly away from them.
       let s: number;
       if (faces?.length) {
@@ -374,6 +381,29 @@ export function prepare(lum: Float32Array, adj: Adjust, subj?: Float32Array | nu
       if (subj) dark *= subj[i];
       out[i] = Math.round(Math.min(1, Math.max(0, dark)) * 255);
     }
+  return out;
+}
+/** Box mean with clipped borders, constant work per pixel for any radius. */
+function average(src: Float32Array, radius: number) {
+  const n = RES + 1,
+    table = new Float64Array(n * n),
+    out = new Float32Array(src.length);
+  for (let y = 0; y < RES; y++) {
+    let row = 0;
+    for (let x = 0; x < RES; x++) {
+      row += src[y * RES + x];
+      table[(y + 1) * n + x + 1] = row + table[y * n + x + 1];
+    }
+  }
+  for (let y = 0; y < RES; y++) {
+    const a = Math.max(0, y - radius),
+      b = Math.min(RES, y + radius + 1);
+    for (let x = 0; x < RES; x++) {
+      const l = Math.max(0, x - radius),
+        r = Math.min(RES, x + radius + 1);
+      out[y * RES + x] = (table[b * n + r] - table[a * n + r] - table[b * n + l] + table[a * n + l]) / ((b - a) * (r - l));
+    }
+  }
   return out;
 }
 function boxBlur(src: Float32Array): Float32Array {
@@ -393,6 +423,8 @@ function boxBlur(src: Float32Array): Float32Array {
 }
 
 export type Problem = {
+  inside: Uint8Array;
+  points: number[][];
   shape: Shape;
   pins: number;
   /** Maximum number of chords. */
@@ -409,96 +441,226 @@ export type Result = {
   stopped: "lines" | "complete";
 };
 
+/** The same admissibility rules protect both the solver and the production import.
+ * Only indices into this frame's pin list may be supplied by a customer. */
+function pathRules(p: Problem) {
+  const n = p.pins,
+    R = RES;
+  const px = p.points.map((v) => toPx(v[0])),
+    py = p.points.map((v) => toPx(v[1]));
+  const inside = p.inside;
+  const used = new Uint8Array(n * n),
+    visits = new Uint16Array(n);
+  const skip = minSkip(n),
+    cap = Math.ceil((3.3 * p.lines) / n) + 2;
+  // Reject strands spanning the open cleft of a heart. Cache visibility in
+  // both directions. Mask samples near the two endpoints can be on the rim.
+  const blocked = new Uint8Array(n * n);
+  function allowed(cur: number, q: number) {
+    const d = Math.abs(q - cur);
+    if (Math.min(d, n - d) < skip || used[cur * n + q]) return false;
+    if (p.shape === "circle") return true;
+    const key = cur * n + q;
+    if (!blocked[key]) {
+      const dx = px[q] - px[cur],
+        dy = py[q] - py[cur];
+      let clear = true;
+      if (p.shape === "square") {
+        const mx = (px[q] + px[cur]) / 2,
+          my = (py[q] + py[cur]) / 2;
+        clear = Math.min(mx, my, R - 1 - mx, R - 1 - my) > 6;
+      } else {
+        // Visit every grid cell intersected by the segment. Equidistant
+        // samples can jump diagonally across a narrow gap near the notch.
+        let x = Math.floor(px[cur]),
+          y = Math.floor(py[cur]);
+        const xEnd = Math.floor(px[q]),
+          yEnd = Math.floor(py[q]);
+        const sx = Math.sign(dx),
+          sy = Math.sign(dy);
+        const dtX = dx === 0 ? Infinity : Math.abs(1 / dx),
+          dtY = dy === 0 ? Infinity : Math.abs(1 / dy);
+        let tX = dx === 0 ? Infinity : (x + (dx > 0 ? 1 : 0) - px[cur]) / dx;
+        let tY = dy === 0 ? Infinity : (y + (dy > 0 ? 1 : 0) - py[cur]) / dy;
+        while (x !== xEnd || y !== yEnd) {
+          if (y === yEnd || (x !== xEnd && tX < tY)) {
+            x += sx;
+            tX += dtX;
+          } else {
+            y += sy;
+            tY += dtY;
+          }
+          // Hand-wound pin centres lie on the outline, not inside the picture.
+          if (
+            !inside[y * R + x] &&
+            (x !== xEnd || y !== yEnd) &&
+            Math.abs(x - Math.floor(px[cur])) + Math.abs(y - Math.floor(py[cur])) > 1 &&
+            Math.abs(x - xEnd) + Math.abs(y - yEnd) > 1
+          ) {
+            clear = false;
+            break;
+          }
+        }
+      }
+      blocked[key] = blocked[q * n + cur] = clear ? 1 : 2;
+    }
+    return blocked[key] === 1;
+  }
+  return { px, py, used, allowed, cap, visits };
+}
+
+export function validSequence(p: Problem, sequence: unknown): sequence is number[] {
+  if (!Array.isArray(sequence) || sequence[0] !== 0 || sequence.length !== p.lines + 1) return false;
+  const { used, allowed, cap, visits } = pathRules(p),
+    n = p.pins;
+  for (let i = 1; i < sequence.length; i++) {
+    const a = sequence[i - 1],
+      b = sequence[i];
+    if (!Number.isInteger(b) || b < 0 || b >= n || visits[b] >= cap || !allowed(a, b)) return false;
+    used[a * n + b] = used[b * n + a] = 1;
+    visits[b]++;
+  }
+  return true;
+}
+
 /**
- * The greedy walk. A generator: it yields the number of chords placed every `chunk` chords, so the
- * browser can stay responsive and show progress; the server just runs it to the end.
+ * Progress reserves 30% for two refinement passes after the greedy walk.
  */
 export function* solve(p: Problem, chunk = 60): Generator<number, Result, void> {
   const n = p.pins,
     R = RES;
-  const pp = pins(p.shape, n);
-  const px = new Float64Array(n),
-    py = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    px[i] = toPx(pp[i][0]);
-    py[i] = toPx(pp[i][1]);
+  const { px, py, used, allowed, cap, visits } = pathRules(p);
+  const inside = p.inside;
+  const remaining = new Float32Array(R * R);
+  let ink = 0;
+  for (let i = 0; i < remaining.length; i++) {
+    if (inside[i]) ink += remaining[i] = p.target[i] / 255;
   }
-  const inside = mask(p.shape);
-  // The wanted darkness. Outside the frame's shape any thread is clutter: a negative target.
-  const want = new Float32Array(R * R);
-  for (let i = 0; i < R * R; i++) want[i] = inside[i] ? p.target[i] / 255 : -0.3;
-  // Thread coverage so far. Threads overlap like real ones: each covers what is still uncovered,
-  // c ← c + w·(1 − c), so dark areas need many crossings and never "overflow".
-  const cover = new Float32Array(R * R);
-  // Importance: errors on the picture's outlines (eyes, lips, nose, jaw) weigh more than on flat areas.
-  const imp = new Float32Array(R * R).fill(1);
-  for (let y = 1; y < R - 1; y++)
-    for (let x = 1; x < R - 1; x++) {
-      const i = y * R + x;
-      const gx = want[i + 1] - want[i - 1],
-        gy = want[i + R] - want[i - R];
-      imp[i] = 1 + IMPORTANCE * Math.min(1, Math.hypot(gx, gy) * 2.5);
-    }
-  const used = new Uint8Array(n * n);
-  const skip = minSkip(n);
-  const w = p.weight;
+  // Weight local detail rather than a uniform shadow. This also works for pets
+  // and for subjects where the browser didn't detect a face.
+  const field = average(remaining, 24);
+  const soft = average(remaining, 8);
+  const importance = new Float32Array(R * R);
+  const texture = average(
+    Float32Array.from(remaining, (v, i) => Math.abs(v - soft[i])),
+    13,
+  );
+  for (let i = 0; i < remaining.length; i++) {
+    const d = Math.hypot((i % R) / R - 0.5, Math.floor(i / R) / R - 0.5);
+    const imp = (importance[i] = 0.032 + Math.min(1, Math.max(0, (0.49 - d) * 6)) * (0.2 + texture[i] * 6 + field[i] * 1.0) ** 1.4);
+    remaining[i] = (remaining[i] + 0.36 * (remaining[i] - soft[i]) + 0.36 * (remaining[i] - field[i])) * imp;
+  }
   const sequence = [0];
+  if (!ink) return { sequence, stopped: "complete" };
+  // A chord necessarily crosses lighter areas to reach the intended marks.
+  // Budget for about 65% of the width carrying the useful contrast. Very faint
+  // inputs still need a minimum penalty to prevent concentrated bundles.
+  const weight = Math.max(p.weight, ink / (R * p.lines * 0.65));
+  // A signed residual with a soft line footprint discourages both crossings in
+  // highlights and aligned bundles which miss the intended contour by a pixel.
+  const stride = R;
+  const kernel = Float32Array.from({ length: 5 }, (_, i) => Math.exp((-i * i) / 3.2768) / 1.28 / 2.5066);
+  // Coarse orientation bins keep long, nearly parallel crossings from
+  // hiding both eyes under a single band.
+  const directions = new Float32Array(16 * 4096);
+  const angle = (dx: number, dy: number) => (Math.round((16 * Math.atan2(dy, dx)) / Math.PI) + 16) % 16;
+  function subtract(a: number, b: number, direction = 1) {
+    const dx = px[b] - px[a],
+      dy = py[b] - py[a];
+    const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
+    const sx = dx / steps,
+      sy = dy / steps;
+    const delta = (direction * weight * Math.hypot(dx, dy)) / steps;
+    const offset = Math.abs(dx) > Math.abs(dy) ? stride : 1;
+    let x = px[a],
+      y = py[a];
+    const theta = angle(dx, dy);
+    for (let k = 0; k <= steps; k++) {
+      const i = Math.round(y) * stride + Math.round(x);
+      const tile = ((Math.round(y) >> 3) * 64 + (Math.round(x) >> 3)) * 16;
+      const debt = (direction * weight * 0.8) / 64;
+      directions[tile + theta] += debt;
+      directions[tile + ((theta + 1) % 16)] += debt * 0.5;
+      directions[tile + ((theta + 15) % 16)] += debt * 0.5;
+      remaining[i] -= delta * kernel[0] * importance[i];
+      for (let j = 1; j < kernel.length; j++) {
+        const w = delta * kernel[j];
+        if (offset === 1 ? x + 0.5 + j < R : i + j * offset < remaining.length) remaining[i + j * offset] -= w * importance[i + j * offset];
+        if (offset === 1 ? x + 0.5 >= j : i >= j * offset) remaining[i - j * offset] -= w * importance[i - j * offset];
+      }
+      x += sx;
+      y += sy;
+    }
+  }
+  function score(cur: number, q: number) {
+    const x0 = px[cur],
+      y0 = py[cur],
+      dx = px[q] - x0,
+      dy = py[q] - y0;
+    const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
+    const sx = dx / steps,
+      sy = dy / steps;
+    let x = x0 + 0.5,
+      y = y0 + 0.5,
+      sum = 0;
+    const theta = angle(dx, dy);
+    for (let k = 0; k <= steps; k++) {
+      const i = (y | 0) * R + (x | 0);
+      sum += remaining[i] - directions[((y >> 3) * 64 + (x >> 3)) * 16 + theta] * importance[i];
+      x += sx;
+      y += sy;
+    }
+    return sum / (steps + 1);
+  }
   let cur = 0;
   for (let line = 0; line < p.lines; line++) {
     let best = -1,
       bestScore = -Infinity;
-    const x0 = px[cur],
-      y0 = py[cur];
     for (let q = 0; q < n; q++) {
-      const d = q > cur ? q - cur : cur - q;
-      if ((d < n - d ? d : n - d) < skip || used[cur * n + q]) continue;
-      const dx = px[q] - x0,
-        dy = py[q] - y0;
-      const steps = Math.ceil(Math.max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy));
-      const sx = dx / steps,
-        sy = dy / steps;
-      // A diagonal thread runs up to √2 longer through each pixel it visits, covering more of it.
-      const wl = Math.min(1, (w * Math.hypot(dx, dy)) / steps);
-      let x = x0,
-        y = y0,
-        sum = 0;
-      // Total drop in (importance-weighted) squared error if this thread is added: a·(2(t − c) − a)
-      // per pixel. Pixels already dark enough count against the chord, so it is a true greedy step.
-      for (let k = 0; k <= steps; k++) {
-        const i = (y | 0) * R + (x | 0);
-        const c = cover[i],
-          a = wl * (1 - c);
-        sum += imp[i] * a * (2 * (want[i] - c) - a);
-        x += sx;
-        y += sy;
-      }
-      const score = sum;
-      if (score > bestScore) {
-        bestScore = score;
+      if (!allowed(cur, q) || visits[q] >= cap) continue;
+      const value = score(cur, q);
+      if (value > bestScore) {
+        bestScore = value;
         best = q;
       }
     }
-    // No chord makes the picture closer to the photo any more.
-    if (best < 0 || bestScore <= 1e-4) return { sequence, stopped: "complete" };
-    const dx = px[best] - x0,
-      dy = py[best] - y0;
-    const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
-    const sx = dx / steps,
-      sy = dy / steps;
-    const wl = Math.min(1, (w * Math.hypot(dx, dy)) / steps);
-    let x = x0,
-      y = y0;
-    for (let k = 0; k <= steps; k++) {
-      const i = (y | 0) * R + (x | 0);
-      cover[i] += wl * (1 - cover[i]);
-      x += sx;
-      y += sy;
-    }
+    if (best < 0) return { sequence, stopped: "complete" };
+    subtract(cur, best);
     used[cur * n + best] = used[best * n + cur] = 1;
+    visits[best]++;
     sequence.push(best);
     cur = best;
-    if ((line + 1) % chunk === 0) yield line + 1;
+    if ((line + 1) % chunk === 0) yield Math.floor((line + 1) * 0.7);
   }
+  // Refine both sides of an interior pin together, keeping one continuous walk.
+  // Test nearby angles as well as wider moves to break out of dense bundles.
+  for (let pass = 0; pass < 2; pass++)
+    for (let line = 1; line < sequence.length - 1; line++) {
+      const a = sequence[line - 1],
+        b = sequence[line],
+        c = sequence[line + 1];
+      subtract(a, b, -1);
+      subtract(b, c, -1);
+      used[a * n + b] = used[b * n + a] = used[b * n + c] = used[c * n + b] = 0;
+      visits[b]--;
+      let best = b,
+        bestValue = -Infinity;
+      for (let j = -12; j <= 28; j++) {
+        const q = (b + n + (j <= 12 ? j : Math.round((n * (j - 12)) / 17))) % n;
+        if (visits[q] >= cap || !allowed(a, q) || !allowed(c, q)) continue;
+        const value = score(a, q) + score(c, q);
+        if (value > bestValue) {
+          bestValue = value;
+          best = q;
+        }
+      }
+      sequence[line] = best;
+      visits[best]++;
+      used[a * n + best] = used[best * n + a] = used[c * n + best] = used[best * n + c] = 1;
+      subtract(a, best);
+      subtract(best, c);
+      if (line % chunk === 0) yield Math.floor((0.7 + 0.15 * pass) * p.lines + line * 0.15);
+    }
   return { sequence, stopped: "lines" };
 }
 
@@ -522,4 +684,65 @@ export function threadMetres(shape: Shape, n: number, sequence: number[], size: 
     mm += Math.hypot(bx - ax, by - ay) * half + (Math.PI * 2.2) / 2;
   }
   return Math.round((mm * 1.1) / 100) / 10;
+}
+/** Draw the same launch-to-launch strands at any resolution. No source photo is blended in.
+ * Pixels are area samples, with independent coverage at crossings and a solid rim. */
+export function printPreview(shape: Shape, size: number, requested: number, sequence: number[], white = false, side = 1400) {
+  const scale = side / (size + 4),
+    half = spanOf("print", size) / 2;
+  const px = ([x, y]: number[]) => [side / 2 + x * scale * half, side / 2 + y * scale * half];
+  const anchors = printLayout(shape, size, requested).launches.map(px);
+  const ink = new Float32Array(side * side);
+  for (let i = 1; i < sequence.length; i++) {
+    let [x0, y0] = anchors[sequence[i - 1]],
+      [x1, y1] = anchors[sequence[i]];
+    const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+    if (steep) [x0, y0, x1, y1] = [y0, x0, y1, x1];
+    if (x0 > x1) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+    const g = (y1 - y0) / (x1 - x0);
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    const a = Math.min(1, (strandWidth(length / scale) * scale * length) / (x1 - x0));
+    const end = Math.round(x1),
+      plus = steep ? 1 : side;
+    for (let x = Math.round(x0); x <= end; x++) {
+      const y = y0 + g * (x - x0),
+        row = Math.floor(y),
+        f = y - row,
+        j = steep ? x * side + row : row * side + x;
+      ink[j] += (1 - ink[j]) * a * (1 - f);
+      ink[j + plus] += (1 - ink[j + plus]) * a * f;
+    }
+  }
+  // Distance to the pin outline. The inner and outer rim margins are different.
+  const path = outline(shape).map(px);
+  const centre = (printFrame.band / 2 - printFrame.pinIn) * scale;
+  const radius = (printFrame.band / 2) * scale;
+  for (let k = 0; k < path.length; k++) {
+    const [x0, y0] = path[k],
+      [x1, y1] = path[(k + 1) % path.length];
+    const dx = x1 - x0,
+      dy = y1 - y0,
+      L = Math.hypot(dx, dy);
+    if (!L) continue;
+    const cx = x0 + (centre * dy) / L,
+      cy = y0 - (centre * dx) / L,
+      rad = Math.ceil(radius + L);
+    for (let y = Math.max(0, Math.floor(cy - rad)); y <= Math.min(side - 1, cy + rad); y++)
+      for (let x = Math.max(0, Math.floor(cx - rad)); x <= Math.min(side - 1, cx + rad); x++) {
+        const t = Math.min(1, Math.max(0, ((x - cx) * dx + (y - cy) * dy) / (L * L)));
+        const d2 = (x - cx - t * dx) ** 2 + (y - cy - t * dy) ** 2;
+        if (d2 < (radius + 0.5) ** 2) {
+          const j = y * side + x;
+          ink[j] = Math.max(ink[j], d2 <= (radius - 0.5) ** 2 ? 1 : radius + 0.5 - Math.sqrt(d2));
+        }
+      }
+  }
+  const bg = white ? [27, 29, 31] : [251, 249, 245],
+    fg = white ? [241, 241, 236] : [21, 21, 23];
+  const pixels = new Uint8ClampedArray(4 * ink.length);
+  for (let i = 0; i < ink.length; i++) {
+    for (let j = 0; j < 3; j++) pixels[i * 4 + j] = bg[j] + (fg[j] - bg[j]) * ink[i];
+    pixels[4 * i + 3] = 255;
+  }
+  return pixels;
 }

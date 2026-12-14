@@ -14,7 +14,7 @@
 //   4. back at 220 °C, three cover rings over the pins lock every strand.
 // The start and end G-code are Bambu Studio's own for the P2S (scripts/string-art-print/), with only
 // the levelling area and the final lift set for this print.
-import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -41,40 +41,28 @@ const R = E.RES;
 const { data, info } = await sharp(join(dir, "target.png")).greyscale().raw().toBuffer({ resolveWithObject: true });
 check(info.width === R && info.height === R, "target size");
 const target = new Uint8Array(data.buffer, data.byteOffset, R * R);
-const { sequence } = E.solveAll(E.problem({ shape, pins: n, size, density, target, kind: "print" }));
+const plan = E.problem({ shape, pins: n, size, density, target, kind: "print" });
+const approved = join(dir, "approved.json");
+// Reproduce the exact path the customer saw, even across JS runtimes.
+// Legacy orders and standalone jobs compute from the stored target instead.
+const sequence = existsSync(approved) ? JSON.parse(readFileSync(approved, "utf8")) : E.solveAll(plan).sequence;
+check(E.validSequence(plan, sequence), "invalid pin sequence");
 const lines = sequence.length - 1;
-save("sequence.json", JSON.stringify({ kind: "print", shape, size, pins: n, threadColor, sequence }));
+const layout = E.printLayout(shape, size, n);
+const P = layout.centres.length;
+check(lines >= 50, "no usable strand path");
+save("sequence.json", JSON.stringify({ kind: "print", shape, size, pins: P, preset: n, threadColor, sequence }));
 
 // ---- 2. Geometry, in printer millimetres: bed centre (128, 128), picture top at the back. ----
 const F = E.printFrame;
 const half = E.spanOf("print", size) / 2;
 const C = 128;
 const mm = ([x, y]) => [C + x * half, C - y * half];
-// Physical pins (1.22 mm apart); with more anchors than pins, neighbouring anchors share a pin.
-const P = E.physicalPins(shape, size, n);
-const pin = E.pins(shape, P).map(mm);
-const pinOf = (a) => Math.round((a * P) / n) % P;
+// Use the very same launch points as the optimiser, without rounding a virtual pin index.
+const pin = layout.centres.map(mm);
+const launches = layout.launches.map(mm);
 // The pin line as a polygon (about 1 mm segments) for the rim's loops.
 const outlinePts = E.pins(shape, Math.max(120, Math.round(E.pinPerimeterAt(shape, 2 * half)))).map(mm);
-const inside = (px, py) => {
-  let c = false;
-  for (let i = 0, j = outlinePts.length - 1; i < outlinePts.length; j = i++) {
-    const [xi, yi] = outlinePts[i],
-      [xj, yj] = outlinePts[j];
-    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-};
-// Inward unit normal at each pin (tested against the outline, so it is right for a heart's cleft too).
-const inward = pin.map(([x, y], i) => {
-  const [ax, ay] = pin[(i - 1 + P) % P],
-    [bx, by] = pin[(i + 1) % P];
-  const l = Math.hypot(bx - ax, by - ay) || 1;
-  const nx = -(by - ay) / l,
-    ny = (bx - ax) / l;
-  return inside(x + nx * 0.5, y + ny * 0.5) ? [nx, ny] : [-nx, -ny];
-});
-
 const wasm = await Module();
 wasm.setup();
 const { CrossSection: CS } = wasm;
@@ -207,7 +195,7 @@ const D = 2 * half;
 const bondFlow = 0.0084,
   bondFeed = 1267,
   spanFeed = 3726;
-const launch = (i) => [pin[i][0] + inward[i][0] * 0.53, pin[i][1] + inward[i][1] * 0.53];
+const launch = (i) => launches[i];
 function bond(i) {
   // Weld the strand onto the pin top: round the pin once, back to the launch point, and once more.
   const [cx, cy] = pin[i];
@@ -235,22 +223,23 @@ out.push(
 );
 seconds += 25;
 {
-  const [lx, ly] = launch(pinOf(sequence[0]));
+  const [lx, ly] = launch(sequence[0]);
   hop(lx, ly, top, 2.6);
-  bond(pinOf(sequence[0]));
+  bond(sequence[0]);
 }
 let strandMm = 0;
 for (let k = 1; k <= lines; k++) {
-  const p = pinOf(sequence[k - 1]),
-    q = pinOf(sequence[k]);
+  const p = sequence[k - 1],
+    q = sequence[k];
   const [ax, ay] = launch(p),
     [bx, by] = launch(q);
   const len = Math.hypot(bx - ax, by - ay);
+  check(Number.isFinite(len) && len > 1.6, "invalid strand span");
   const ux = (bx - ax) / len,
     uy = (by - ay) / len;
   // Longer strands run a little higher; longer strands are a little thicker (they carry more).
   const zs = top + 2.2 + 0.3 * Math.min(1, Math.max(0, (len / D - 0.55) / 0.4));
-  const kf = strandFlow(F.strand + 0.02 * Math.min(1, Math.max(0, (len - 110) / 130)));
+  const kf = strandFlow(E.strandWidth(len));
   move(ax + ux * 0.8, ay + uy * 0.8, zs, Math.hypot(0.8, zs - top) * kf, spanFeed);
   move(bx - ux * 0.8, by - uy * 0.8, zs, (len - 1.6) * kf, spanFeed);
   move(bx, by, top, Math.hypot(0.8, zs - top) * bondFlow, bondFeed);
@@ -335,8 +324,8 @@ async function render(S, plain = false) {
   const px = ([px0, py0]) => [(S / 2 + (px0 - C) * scale).toFixed(1), (S / 2 - (py0 - C) * scale).toFixed(1)];
   let path = "";
   for (let k = 1; k <= lines; k++) {
-    const [ax, ay] = px(pin[pinOf(sequence[k - 1])]),
-      [bx, by] = px(pin[pinOf(sequence[k])]);
+    const [ax, ay] = px(launches[sequence[k - 1]]),
+      [bx, by] = px(launches[sequence[k]]);
     path += `M${ax},${ay}L${bx},${by}`;
   }
   const rim = curve
@@ -353,64 +342,12 @@ async function render(S, plain = false) {
     `</svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
-// Each strand is drawn on its own in the big preview so crossings build up like real ones.
-async function preview(S) {
-  const scale = S / 2 / (half + outerEdge + 2);
-  const at = ([px0, py0]) => [S / 2 + (px0 - C) * scale, S / 2 - (py0 - C) * scale];
-  const acc = new Float32Array(S * S);
-  const alpha = Math.min(1, F.strand * scale) * 0.92;
-  const plot = (ix, iy, c) => {
-    if (ix >= 0 && iy >= 0 && ix < S && iy < S) acc[iy * S + ix] = 1 - (1 - acc[iy * S + ix]) * (1 - alpha * c);
-  };
-  for (let k = 1; k <= lines; k++) {
-    let [x0, y0] = at(pin[pinOf(sequence[k - 1])]),
-      [x1, y1] = at(pin[pinOf(sequence[k])]);
-    const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
-    if (steep) [x0, y0, x1, y1] = [y0, x0, y1, x1];
-    if (x0 > x1) [x0, x1, y0, y1] = [x1, x0, y1, y0];
-    const g = (y1 - y0) / (x1 - x0 || 1);
-    let yy = y0;
-    for (let xx = Math.round(x0); xx <= Math.round(x1); xx++) {
-      const fr = yy - Math.floor(yy);
-      if (steep) {
-        plot(Math.floor(yy), xx, 1 - fr);
-        plot(Math.floor(yy) + 1, xx, fr);
-      } else {
-        plot(xx, Math.floor(yy), 1 - fr);
-        plot(xx, Math.floor(yy) + 1, fr);
-      }
-      yy += g;
-    }
-  }
-  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const [bg, fg] = [hex(wall), hex(ink)];
-  const img = Buffer.alloc(S * S * 3);
-  for (let i = 0; i < S * S; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = Math.round(bg[c] + (fg[c] - bg[c]) * acc[i]);
-  const rim = curve
-    .offset(outerEdge / 2 - F.pinIn / 2, "Round", 2, 96)
-    .toPolygons()
-    .map(
-      (poly) =>
-        poly
-          .map(
-            (p, i) =>
-              `${i ? "L" : "M"}${at(p)
-                .map((v) => v.toFixed(1))
-                .join(",")}`,
-          )
-          .join("") + "Z",
-    )
-    .join("");
-  const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}"><path d="${rim}" fill="none" stroke="${ink}" stroke-width="${(F.band * scale).toFixed(1)}" stroke-linejoin="round"/></svg>`;
-  return sharp(img, { raw: { width: S, height: S, channels: 3 } })
-    .composite([{ input: Buffer.from(overlay) }])
-    .png()
-    .toBuffer();
-}
-const big = await preview(1400);
+// Identical strand geometry, coverage and colour in the browser and production files.
+const rgb = E.printPreview(shape, size, n, sequence, threadColor === "white");
+const big = await sharp(rgb, { raw: { width: 1400, height: 1400, channels: 4 } }).png().toBuffer();
 save("preview.png", big);
-const thumb = await preview(512);
-const small = await sharp(thumb).resize(128, 128).png().toBuffer();
+const thumb = await sharp(big).resize(512).png().toBuffer();
+const small = await sharp(big).resize(128).png().toBuffer();
 const pick = await render(512, true);
 
 const projectConfig = JSON.parse(tpl("p2s-0.4-project.config"));
@@ -471,7 +408,7 @@ save("string-art.gcode.3mf", zip(files.map(([name, d]) => ({ name, data: Buffer.
 const time = `${Math.floor(total / 3600)} სთ ${Math.round((total % 3600) / 60)} წთ`;
 const text = [
   `PIJILO · ბეჭდვადი String Art · ${reference}`,
-  `${size / 10} სმ · ${n} წერტილი, ${P} ქინძისთავი · ${lines} ძაფი · ≈ ${grams.toFixed(0)} გ PLA · ≈ ${time} (+ პრინტერის მომზადება)`,
+  `${size / 10} სმ · ${P} ქინძისთავი · ${lines} ძაფი · ≈ ${grams.toFixed(0)} გ PLA · ≈ ${time} (+ პრინტერის მომზადება)`,
   "",
   "ბეჭდვა: Bambu Lab P2S, საქშენი 0.4 მმ, Textured PEI ფირფიტა.",
   `1. Bambu Studio-ში გახსენი string-art.gcode.3mf და დააჭირე Print plate (ან ჩაწერე ბარათზე). პარამეტრები უკვე ფაილშია.`,

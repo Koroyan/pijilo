@@ -1,6 +1,20 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, Circle, Heart, ImagePlus, LoaderCircle, LockKeyhole, RotateCcw, Square } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Circle,
+  Download,
+  Maximize2,
+  X,
+  Heart,
+  ImagePlus,
+  LoaderCircle,
+  LockKeyhole,
+  RotateCcw,
+  Square,
+} from "lucide-react";
 import {
   RES,
   budget,
@@ -8,26 +22,24 @@ import {
   frame,
   nail,
   printFits,
-  printFrame,
+  printPreview,
+  physicalPins,
   printPins,
   printSizes,
-  spanOf,
   type Kind,
   outline,
   pinCounts,
   pinStyle,
   pinSpan,
   pins as pinsOf,
-  prepare,
-  problem,
   shapes,
   sizes,
-  solve,
-  subject,
   threadMetres,
   type Adjust,
   type Shape,
 } from "@/lib/string-art/engine";
+import { AiPhoto } from "./AiPhoto";
+import { generate, type Update } from "./generate";
 import { validPhone } from "@/lib/order-input";
 import { defaultCrop, findCrop, focusPoints, type Box, type Crop } from "./framing";
 
@@ -46,7 +58,7 @@ const frameColors = {
   gold: "#cb9e46",
 } as const;
 type FrameColor = keyof typeof frameColors;
-type Walk = { sequence: number[]; shape: Shape; pins: number; size: number };
+type Walk = { job: object; target: Uint8Array; sequence: number[]; shape: Shape; pins: number; size: number };
 const accepted = ["image/jpeg", "image/png", "image/webp"];
 
 /** Luminance (RES×RES, 0..1) of the square crop of the photo. */
@@ -89,7 +101,17 @@ function pngOf(target: Uint8Array): Promise<Blob | null> {
   return new Promise((r) => c.toBlob(r, "image/png"));
 }
 
-export function StringArtStudio({ locale, config, open, kind = "thread" }: { locale: Locale; config: StringConfig; open: boolean; kind?: Kind }) {
+export function StringArtStudio({
+  locale,
+  config,
+  open,
+  kind = "thread",
+}: {
+  locale: Locale;
+  config: StringConfig;
+  open: boolean;
+  kind?: Kind;
+}) {
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
   // Thread String Art (a printed frame, wound by hand) or printed String Art (the lines printed).
   const print = kind === "print";
@@ -108,31 +130,54 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
   const [shape, setShape] = useState<Shape>("circle");
   const [size, setSize] = useState(print ? 250 : 400);
   const [pinCount, setPins] = useState(print ? 800 : 360);
-  const [density, setDensity] = useState(print ? 4 : 3);
+  const [density, setDensity] = useState(print ? 5 : 3);
   const [frameColor, setFrameColor] = useState<FrameColor>("white");
   const [view, setView] = useState<"photo" | "art">("photo");
-  // A finished walk, kept with the frame it was computed for: while a new one runs after a change,
-  // the old picture and its numbers stay consistent with each other.
   const [result, setResult] = useState<Walk | null>(null);
   const [progress, setProgress] = useState(0);
-  const [running, setRunning] = useState(false);
+
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [area, setArea] = useState<"tbilisi" | "regions">("tbilisi");
   const [consent, setConsent] = useState(false);
   const [reference, setReference] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
-  const target = useRef<Uint8Array | null>(null);
-  const runId = useRef(0);
+  const [target, setTarget] = useState<{ job: object; pixels: Uint8Array } | null>(null);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const objectUrl = useRef("");
   const latest = useRef<HTMLImageElement | null>(null);
   // Thread colour, separate from `adj.invert` (which puts thread on the photo's light parts).
   const [light, setLight] = useState(false);
   const white = light;
-  const metres = result && result.sequence.length > 1 ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
-  // The order always matches what is on screen: only a walk for the current frame can be ordered.
-  const current = !!result && result.shape === shape && result.pins === pinCount && result.size === size;
+  const [sample, setSample] = useState(false);
+  const [soft, setSoft] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [distance, setDistance] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [draft, setDraft] = useState({ name: "", phone: "", address: "", notes: "" });
+  const dialog = useRef<HTMLDialogElement>(null);
+  const requestKey = useRef("");
+  const submitting = useRef(false);
+  const presetPins = (p: number) => (print ? physicalPins(shape, size, p) : p);
+  const actualPins = presetPins(pinCount);
+  const steps = (s: number) => {
+    setDistance(false);
+    setStep(s);
+    setView(s === 0 ? "photo" : "art");
+    setOriginal(false);
+    setErr("");
+    document.querySelector(s === 2 ? ".b-form" : "#studio")?.scrollIntoView({ block: "start" });
+  };
+  // The target and the sequence must both belong to the current immutable input.
+  const job = useMemo(
+    () => ({ img, crop, adj, faces, framing, shape, size, pins: pinCount, density, kind, retry }),
+    [img, crop, adj, faces, framing, shape, size, pinCount, density, kind, retry],
+  );
+  const current = !!result && result.job === job;
+  const running = !!img && !current && !failed;
+  const metres = !print && result && current ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
   const price = (print ? config.printPrices : config.prices)[String(size)] ?? null;
   const parts = !print && size > 250 ? 4 : 1;
   const style = print ? null : pinStyle(shape, size, pinCount);
@@ -151,7 +196,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
   }, [shape, size, pinCount, print]);
 
   // ---- Photo ----
-  function choose(file: File | undefined) {
+  function choose(file: File | undefined, demo = false) {
     if (!file) return;
     if (!accepted.includes(file.type) || file.size > 12 * 1024 * 1024) {
       setErr(t("ფოტო უნდა იყოს JPG, PNG ან WebP, 12 მბ-მდე.", "Use a JPG, PNG or WebP photo up to 12 MB.", "Фото JPG, PNG или WebP до 12 МБ."));
@@ -160,14 +205,36 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = URL.createObjectURL(file);
     const im = new Image();
+    im.onerror = () => {
+      if (latest.current === im)
+        setErr(
+          t("ფოტო ვერ გაიხსნა. აირჩიე სხვა ფაილი.", "Cannot open image. Choose another file.", "Не удалось открыть фото. Выберите другой файл."),
+        );
+    };
     im.onload = () => {
+      if (latest.current !== im) return;
       if (Math.min(im.naturalWidth, im.naturalHeight) < 300) {
-        setErr(t("ფოტო ძალიან პატარაა (მინ. 300 პიქსელი).", "The photo is too small (300 px minimum).", "Фото слишком маленькое (мин. 300 пикселей)."));
+        setErr(
+          t(
+            "ფოტო ძალიან პატარაა (მინ. 300 პიქსელი).",
+            "The photo is too small (300 px minimum).",
+            "Фото слишком маленькое (мин. 300 пикселей).",
+          ),
+        );
         return;
       }
+      setSample(demo);
+      setDistance(false);
+      setConsent(false);
+      setOriginal(false);
+      setResult(null);
+      setTarget(null);
+      setFailed(false);
+      setProgress(0);
+      setAdj({ ...defaultAdjust, invert: adj.invert });
       setImg(im);
       setCrop(defaultCrop);
-      setView("photo");
+      setView("art");
       setErr("");
       touched.current = false;
       setFaces([]);
@@ -186,53 +253,95 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
   }
   useEffect(() => () => void (objectUrl.current && URL.revokeObjectURL(objectUrl.current)), []);
 
-  // ---- Generation: debounced, chunked so the page stays responsive, cancelled on any change ----
+  async function useSample() {
+    try {
+      const res = await fetch("/samples/photo.webp");
+      if (!res.ok) throw Error();
+      choose(new File([await res.blob()], "couple.webp", { type: "image/webp" }), true);
+    } catch {
+      setErr(t("მაგალითი ვერ ჩაიტვირთა.", "Could not load the example.", "Не удалось загрузить пример."));
+    }
+  }
+
   useEffect(() => {
-    if (!img) return;
-    const id = ++runId.current;
-    const timer = setTimeout(async () => {
-      const lum = luminance(img, crop);
-      const subj = subject(lum);
-      setPlain(!!subj);
-      const prepared = prepare(lum, adj, adj.background === false ? null : subj, focusPoints(faces, img, crop));
-      target.current = prepared;
-      if (view === "photo") drawPhoto(prepared);
-      // The face is still being looked for: the crop is about to move, so don't lay threads yet.
-      if (framing === "searching") return;
-      setRunning(true);
-      setProgress(0);
-      const lines = budget(kind, density, size);
-      const it = solve(problem({ shape, pins: pinCount, size, density, target: prepared, kind }), 120);
-      for (;;) {
-        const r = it.next();
-        if (runId.current !== id) return;
-        if (r.done) {
-          setResult({ sequence: r.value.sequence, shape, pins: pinCount, size });
+    const { img, crop, adj, faces, framing, shape, size, pins, density, kind } = job;
+    if (!img || framing === "searching" || !(kind === "print" ? printFits(shape, size, pins) : pinStyle(shape, size, pins))) return;
+    let cancelled = false,
+      worker: Worker | undefined;
+    setFailed(false);
+    setProgress(0);
+    const timer = setTimeout(() => {
+      const args = { lum: luminance(img, crop), adj, focus: focusPoints(faces, img, crop), shape, size, pins, density, kind };
+      let prepared: Uint8Array | null = null;
+      function receive(update: Update) {
+        if (cancelled) return;
+        if (update.type === "prepared") {
+          prepared = update.target;
+          setPlain(update.plain);
+          setSoft(update.lowContrast);
+          setTarget({ job, pixels: prepared });
+        } else if (update.type === "progress") {
+          setProgress(update.progress);
+        } else if (prepared) {
+          setResult({ job, sequence: update.sequence, shape, pins, size, target: prepared });
           setProgress(1);
-          setRunning(false);
-          return;
+          worker?.terminate();
         }
-        setProgress(Math.min(0.99, r.value / lines));
-        await new Promise((res) => setTimeout(res, 0));
       }
-    }, 300);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [img, crop, adj, shape, size, pinCount, density, framing, faces]);
+      async function fallback() {
+        worker?.terminate();
+        if (cancelled) return;
+        try {
+          for (const update of generate(args, 16)) {
+            if (cancelled) return;
+            receive(update);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+        } catch {
+          if (!cancelled) setFailed(true);
+        }
+      }
+      try {
+        worker = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
+        worker.onmessage = (event: MessageEvent<Update>) => receive(event.data);
+        worker.onerror = (event) => {
+          event.preventDefault();
+          void fallback();
+        };
+        worker.postMessage(args);
+      } catch {
+        void fallback();
+      }
+    }, 160);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      worker?.terminate();
+    };
+  }, [job]);
 
   // ---- Drawing ----
-  function drawPhoto(prepared: Uint8Array) {
+  function drawPhoto(prepared?: Uint8Array) {
     const c = canvas.current;
     if (!c) return;
     c.width = c.height = RES;
     const ctx = c.getContext("2d")!;
-    const im = ctx.createImageData(RES, RES);
-    for (let i = 0; i < RES * RES; i++) {
-      const v = adj.invert ? prepared[i] : 255 - prepared[i];
-      im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v;
-      im.data[i * 4 + 3] = 255;
+    if ((original || !prepared) && img) {
+      const side = Math.min(img.naturalWidth, img.naturalHeight) / crop.zoom;
+      const sx = Math.min(img.naturalWidth - side, Math.max(0, crop.x * img.naturalWidth - side / 2));
+      const sy = Math.min(img.naturalHeight - side, Math.max(0, crop.y * img.naturalHeight - side / 2));
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, RES, RES);
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, RES, RES);
+    } else if (prepared) {
+      const im = ctx.createImageData(RES, RES);
+      for (let i = 0; i < RES * RES; i++) {
+        const v = adj.invert ? prepared[i] : 255 - prepared[i];
+        im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v;
+        im.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(im, 0, 0);
     }
-    ctx.putImageData(im, 0, 0);
     // Dim what falls outside the frame's shape.
     ctx.save();
     ctx.fillStyle = "rgba(16,38,36,0.62)";
@@ -247,16 +356,22 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
     const { sequence: seq, shape, pins: pinCount, size } = walk;
     const c = canvas.current;
     if (!c) return;
+    if (print) {
+      c.width = c.height = 1400;
+      const ctx = c.getContext("2d")!;
+      const pixels = ctx.createImageData(1400, 1400);
+      pixels.data.set(printPreview(shape, size, pinCount, seq, white));
+      ctx.putImageData(pixels, 0, 0);
+      return;
+    }
     const S = 1100;
     c.width = c.height = S;
     const ctx = c.getContext("2d")!;
-    // Thread: pins on a printed band in the chosen frame colour. Printed: strands of filament between
-    // small pins on a rim of the same filament.
-    const half = (print ? spanOf("print", size) : pinSpan(size)) / 2;
-    const outside = print ? printFrame.band - printFrame.pinIn : frame.band - frame.inset;
+    const half = pinSpan(size) / 2;
+    const outside = frame.band - frame.inset;
     const scale = (S / 2 - 6) / (half + outside);
     const toPx = ([x, y]: number[]) => [S / 2 + x * half * scale, S / 2 + y * half * scale];
-    const ink = white ? "#f1f1ec" : "#151517";
+
     ctx.fillStyle = white ? "#1b1d1f" : "#fbf9f5";
     ctx.fillRect(0, 0, S, S);
     const pp = pinsOf(shape, pinCount).map(toPx);
@@ -264,7 +379,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
     // combined path would paint all overlaps once, flattening the picture into a grey mass).
     // Browsers draw sub-pixel strokes as full 1 px hairlines, so a thread thinner than a pixel is
     // drawn 1 px wide with its real coverage as opacity — the same model the engine uses.
-    const px = (print ? printFrame.strand : frame.width) * scale;
+    const px = frame.width * scale;
     const alpha = (Math.min(1, px) * 0.92).toFixed(3);
     ctx.lineWidth = Math.max(1, px);
     ctx.lineCap = "butt";
@@ -278,10 +393,10 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
       ctx.stroke();
     }
     // The band (centred between its inner and outer edge), its pins and its colour.
-    const width = print ? printFrame.band : frame.band;
-    const centre = print ? (printFrame.band - 2 * printFrame.pinIn) / 2 : frame.band / 2 - frame.inset;
+    const width = frame.band;
+    const centre = frame.band / 2 - frame.inset;
     ctx.lineJoin = "round";
-    ctx.strokeStyle = print ? ink : frameColors[frameColor];
+    ctx.strokeStyle = frameColors[frameColor];
     ctx.lineWidth = width * scale;
     ctx.beginPath();
     outline(shape)
@@ -289,7 +404,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
       .forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
     ctx.closePath();
     ctx.stroke();
-    if (print) return;
+
     const metal = pinStyle(shape, size, pinCount) === "nail";
     ctx.fillStyle = metal ? "#8f9196" : frameColor === "black" ? "#6d6d70" : "rgba(60,50,35,0.55)";
     for (const [x, y] of pp) {
@@ -299,17 +414,29 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
     }
   }
   useEffect(() => {
-    if (view === "art") drawArt(result ?? { sequence: [], shape, pins: pinCount, size });
-    else if (target.current) drawPhoto(target.current);
+    if (!img) return;
+    if (view === "art" && current && result && result.sequence.length > 1) drawArt(result);
+    else drawPhoto(target?.job === job ? target.pixels : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, result, frameColor, white]);
-  useEffect(() => {
-    if (step > 0 && img) setView("art");
-  }, [step, img]);
+  }, [view, original, result, frameColor, white, job, target, current, img]);
+  function showLarge() {
+    const pic = dialog.current?.querySelector("img");
+    if (pic && canvas.current) {
+      pic.src = canvas.current.toDataURL("image/png");
+      dialog.current?.showModal();
+    }
+  }
+  function download() {
+    const a = document.createElement("a");
+    if (!canvas.current) return;
+    a.href = canvas.current.toDataURL("image/png");
+    a.download = "PIJILO-String-Art.png";
+    a.click();
+  }
 
   // Drag the photo inside the frame to place the face.
   function down(e: ReactPointerEvent<HTMLCanvasElement>) {
-    if (!img || view !== "photo") return;
+    if (!img || view !== "photo" || step !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     touched.current = true;
     drag.current = { x: e.clientX, y: e.clientY, cx: crop.x, cy: crop.y };
@@ -322,10 +449,11 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
       dy = ((e.clientY - drag.current.y) / box.height) * side;
     const hx = side / 2 / img.naturalWidth,
       hy = side / 2 / img.naturalHeight;
+    const { cx, cy } = drag.current;
     setCrop((c) => ({
       ...c,
-      x: Math.min(1 - hx, Math.max(hx, drag.current!.cx - dx / img.naturalWidth)),
-      y: Math.min(1 - hy, Math.max(hy, drag.current!.cy - dy / img.naturalHeight)),
+      x: Math.min(1 - hx, Math.max(hx, cx - dx / img.naturalWidth)),
+      y: Math.min(1 - hy, Math.max(hy, cy - dy / img.naturalHeight)),
     }));
   }
 
@@ -337,11 +465,15 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
       setErr(t("შეამოწმე ტელეფონის ნომერი.", "Check the phone number.", "Проверьте номер телефона."));
       return;
     }
-    if (!img || !target.current || running) return;
+    if (!img || !result || !current || running || !consent || submitting.current || sample || result.sequence.length < 51) return;
+    submitting.current = true;
+    requestKey.current ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    f.set("requestKey", requestKey.current);
+    f.set("sequence", JSON.stringify(result.sequence));
     setBusy(true);
     setErr("");
     try {
-      const [tgt, photo] = await Promise.all([pngOf(target.current), cropJpeg(img, crop)]);
+      const [tgt, photo] = await Promise.all([pngOf(result.target), cropJpeg(img, crop)]);
       if (!tgt || !photo) throw Error();
       f.set("target", tgt, "target.png");
       f.set("photo", photo, "photo.jpg");
@@ -370,9 +502,14 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
       setErr(
         (e as Error).message === "limit"
           ? t("ბევრი მცდელობაა. სცადე მოგვიანებით.", "Too many attempts. Try again later.", "Слишком много попыток. Попробуйте позже.")
-          : t("შეკვეთა ვერ გაიგზავნა. სცადე ხელახლა.", "The order could not be sent. Please try again.", "Не удалось отправить заказ. Попробуйте ещё раз."),
+          : t(
+              "შეკვეთა ვერ გაიგზავნა. სცადე ხელახლა.",
+              "The order could not be sent. Please try again.",
+              "Не удалось отправить заказ. Попробуйте ещё раз.",
+            ),
       );
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -392,8 +529,16 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
     silver: t("ვერცხლისფერი", "Silver", "Серебро"),
     gold: t("ოქროსფერი", "Gold", "Золото"),
   };
-  const lines = result ? Math.max(0, result.sequence.length - 1) : 0;
-  const slider = (label: string, value: number, min: number, max: number, stepBy: number, set: (v: number) => void, show = (v: number) => String(v)) => (
+  const lines = current && result ? Math.max(0, result.sequence.length - 1) : 0;
+  const slider = (
+    label: string,
+    value: number,
+    min: number,
+    max: number,
+    stepBy: number,
+    set: (v: number) => void,
+    show = (v: number) => String(v),
+  ) => (
     <label className="sa-range">
       <span>
         {label} <small>{show(value)}</small>
@@ -404,7 +549,35 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
   const pct = (v: number) => (v > 0 ? "+" : "") + Math.round(v * 100) + "%";
 
   return (
-    <div className="b-studio" id="studio">
+    <div
+      className={"b-studio sa-studio" + (isDragging ? " sa-dragging" : "")}
+      id="studio"
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (step === 0) setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        if (step === 0) choose(e.dataTransfer.files?.[0]);
+      }}
+    >
+      <dialog
+        ref={dialog}
+        className="sa-dialog"
+        aria-label="String Art"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) dialog.current?.close();
+        }}
+      >
+        <button type="button" aria-label={t("დახურვა", "Close", "Закрыть")} onClick={() => dialog.current?.close()}>
+          <X size={22} />
+        </button>
+        <img alt="String Art" />
+      </dialog>
       <div className="b-top">
         <a href={"/" + locale + "/custom-3d"}>
           <ArrowLeft size={15} />
@@ -418,7 +591,13 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
             {img ? (
               <canvas
                 ref={canvas}
-                className={view === "photo" ? "sa-canvas drag" : "sa-canvas"}
+                className={
+                  view === "photo" && step === 0
+                    ? "sa-canvas drag"
+                    : distance && view === "art" && current
+                      ? "sa-canvas sa-distance"
+                      : "sa-canvas"
+                }
                 onPointerDown={down}
                 onPointerMove={move}
                 onPointerUp={() => (drag.current = null)}
@@ -427,19 +606,57 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
               />
             ) : (
               <label className="sa-empty">
-                <ImagePlus size={36} />
-                <strong>{t("ატვირთე პორტრეტი", "Upload a portrait", "Загрузите портрет")}</strong>
-                <small>{t("სახე ახლოდან, კარგი განათებით", "A close-up face in good light", "Лицо крупным планом при хорошем свете")}</small>
-                <input type="file" accept={accepted.join(",")} onChange={(e) => choose(e.target.files?.[0])} />
+                <img
+                  src={print ? "/string-art/print-sample.webp" : "/string-art/sample.webp"}
+                  alt={t("String Art-ის ნიმუში", "String Art example", "Пример String Art")}
+                />
+                <span>
+                  <ImagePlus size={18} /> {t("ატვირთე ფოტო", "Upload photo", "Загрузить фото")}
+                </span>
+                <input
+                  type="file"
+                  accept={accepted.join(",")}
+                  onChange={(e) => {
+                    choose(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
               </label>
             )}
-            {img && (
-              <div className="sa-views" role="tablist">
-                <button type="button" role="tab" aria-selected={view === "photo"} onClick={() => setView("photo")}>
+            {img && step === 0 && (
+              <div className="sa-views" role="group" aria-label={t("ხედები", "Views", "Режим просмотра")}>
+                <button
+                  type="button"
+                  aria-pressed={view === "photo" && original}
+                  onClick={() => {
+                    setView("photo");
+                    setOriginal(true);
+                  }}
+                >
                   {t("ფოტო", "Photo", "Фото")}
                 </button>
-                <button type="button" role="tab" aria-selected={view === "art"} onClick={() => setView("art")}>
+                <button
+                  type="button"
+                  aria-pressed={view === "photo" && !original}
+                  onClick={() => {
+                    setView("photo");
+                    setOriginal(false);
+                  }}
+                >
+                  {t("ტონები", "Tones", "Тона")}
+                </button>
+                <button type="button" aria-pressed={view === "art"} onClick={() => setView("art")}>
                   String Art
+                </button>
+              </div>
+            )}
+            {img && view === "art" && lines > 0 && (
+              <div className="sa-tools">
+                <button type="button" onClick={showLarge} aria-label={t("გადიდება", "Enlarge", "Увеличить")}>
+                  <Maximize2 size={16} />
+                </button>
+                <button type="button" onClick={download} aria-label={t("ესკიზის შენახვა", "Save preview", "Сохранить эскиз")}>
+                  <Download size={17} />
                 </button>
               </div>
             )}
@@ -451,18 +668,52 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
               </div>
             )}
           </div>
-          <div className="b-caption">
-            <span className="sa-dot" style={{ background: print ? (white ? "#f1f1ec" : "#151517") : frameColors[frameColor] }} />
-            <div>
-              {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {pinCount} {print ? t("წერტილი", "points", "точек") : t("ლურსმანი", "pins", "гвоздей")}
-              {lines > 0 && (
-                <strong>
-                  {lines} {t("ხაზი", "lines", "линий")} ·{" "}
-                  {print ? t("დაბეჭდილი, ძაფის გარეშე", "printed, no thread", "печать, без нити") : `≈ ${metres} ${t("მ ძაფი", "m of thread", "м нити")}`}
-                </strong>
-              )}
+          {!img ? (
+            <div className="b-caption sa-sample-label">
+              <span className="sa-dot" />
+              {t("ნიმუში", "Example", "Пример")} ·{" "}
+              {print
+                ? t("3D ბეჭდვა · 15–25 სმ", "3D print · 15–25 cm", "3D-печать · 15–25 см")
+                : t("ხელით დახვეული ძაფი · 20–45 სმ", "Hand-wound thread · 20–45 cm", "Ручная намотка · 20–45 см")}
             </div>
-          </div>
+          ) : (
+            <div className="b-caption">
+              <span className="sa-dot" style={{ background: print ? (white ? "#f1f1ec" : "#151517") : frameColors[frameColor] }} />
+              <div>
+                {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {actualPins}{" "}
+                {print ? t("წერტილი", "points", "точек") : t("ლურსმანი", "pins", "гвоздей")}
+                {lines > 0 && (
+                  <strong>
+                    {lines} {t("ხაზი", "lines", "линий")} ·{" "}
+                    {print
+                      ? t("დაბეჭდილი, ძაფის გარეშე", "printed, no thread", "печать, без нити")
+                      : `≈ ${metres} ${t("მ ძაფი", "m of thread", "м нити")}`}
+                  </strong>
+                )}
+              </div>
+            </div>
+          )}
+          {img && view === "art" && lines > 0 && (
+            <button type="button" className="sa-far" aria-pressed={distance} onClick={() => setDistance((v) => !v)}>
+              {distance
+                ? t("ახლოდან ნახვა", "See close up", "Посмотреть вблизи")
+                : t("შორიდან ნახვა", "View from a distance", "Посмотреть издалека")}
+            </button>
+          )}
+          {current && lines < 50 && (
+            <p className="b-error" role="alert">
+              {t(
+                "ესკიზისთვის დეტალები არ არის საკმარისი. შეცვალე ფოტო ან ტონები.",
+                "Too little detail for a preview. Change the photo or tones.",
+                "Недостаточно деталей. Измените фото или настройки.",
+              )}
+            </p>
+          )}
+          {failed && (
+            <button className="b-quiet" type="button" onClick={() => setRetry((x) => x + 1)}>
+              {t("ხელახლა გამოთვლა", "Try generating again", "Повторить расчёт")}
+            </button>
+          )}
         </div>
 
         <div className="b-form">
@@ -479,7 +730,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
               ? t("შეკვეთა მიღებულია", "Order received", "Заказ принят")
               : step === 0
                 ? print
-                  ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art")
+                  ? t("String Art ფოტოდან", "Printed String Art", "String Art по фото")
                   : t("შენი String Art", "Your String Art", "Ваш String Art")
                 : step === 1
                   ? print
@@ -511,24 +762,56 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
             </div>
           ) : step === 0 ? (
             <div className="b-stack">
-              <p>
-                {print
-                  ? t(
-                      "ფოტოდან ვითვლით ათასობით ხაზს, 3D პრინტერი კი თითოეულს წვრილ ძაფად ჭიმავს ჰაერში, ქინძისთავიდან ქინძისთავამდე. ერთი ნაწილი, 25 სმ-მდე, ძაფის დახვევის გარეშე.",
-                      "We turn your photo into thousands of lines, and the 3D printer stretches each one as a fine strand through the air from pin to pin. One piece, up to 25 cm, no winding.",
-                      "Мы превращаем фото в тысячи линий, а 3D-принтер натягивает каждую тонкой нитью по воздуху от штифта к штифту. Одна деталь до 25 см, без намотки.",
-                    )
-                  : t(
-                      "ფოტოდან ვითვლით ერთ უწყვეტ ძაფს ასობით ლურსმანს შორის. ჩარჩოს 3D პრინტერზე ვბეჭდავთ, ძაფს ხელით ვახვევთ.",
-                      "We turn your photo into one continuous thread between hundreds of pins. The frame is 3D printed; the thread is wound by hand.",
-                      "Мы превращаем фото в одну непрерывную нить между сотнями гвоздей. Рамку печатаем на 3D-принтере, нить натягиваем вручную.",
-                    )}
-              </p>
-              <label className="b-drop-file">
+              {!img && (
+                <p>
+                  {print
+                    ? t(
+                        "აირჩიე ერთი ადამიანის ან წყვილის ფოტო. ნახე, როგორ გადაიქცევა პორტრეტი 3D პრინტერზე დაბეჭდილ ხაზებად.",
+                        "Start with a close-up of one person or a couple. See how fine strands of printed filament form your portrait.",
+                        "Выберите крупный портрет одного человека или пары. Посмотрите, как тонкие нити пластика образуют портрет.",
+                      )
+                    : t(
+                        "შენი პორტრეტი ერთი უწყვეტი ძაფით. ჩარჩოს 3D პრინტერზე ვბეჭდავთ, ძაფს ხელით ვახვევთ.",
+                        "A portrait made with one continuous thread. We print the frame in 3D and wind the thread by hand.",
+                        "Ваш портрет из одной непрерывной нити. Мы печатаем рамку на 3D-принтере и натягиваем нить вручную.",
+                      )}
+                </p>
+              )}
+              <label className={"b-drop-file" + (!img || sample ? " primary" : "")}>
                 <ImagePlus size={20} />
-                {img ? t("სხვა ფოტოს არჩევა", "Choose another photo", "Выбрать другое фото") : t("ფოტოს არჩევა", "Choose a photo", "Выбрать фото")}
-                <input type="file" accept={accepted.join(",")} onChange={(e) => choose(e.target.files?.[0])} />
+                {img && !sample
+                  ? t("სხვა ფოტოს არჩევა", "Choose another photo", "Выбрать другое фото")
+                  : t("აირჩიე შენი ფოტო", "Choose your photo", "Выберите своё фото")}
+                <input
+                  type="file"
+                  accept={accepted.join(",")}
+                  onChange={(e) => {
+                    choose(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
               </label>
+              {!img && (
+                <div className="sa-start">
+                  <small>JPG, PNG, WebP · {t("12 მბ-მდე", "up to 12 MB", "до 12 МБ")}</small>
+                  <button type="button" onClick={useSample}>
+                    {t("სცადე წყვილის ფოტო", "Try a couple photo", "Попробовать фото пары")} <ArrowRight size={15} />
+                  </button>
+                </div>
+              )}
+              <AiPhoto t={t} couple={faces.length > 1 || sample} shape={shape} />
+              {!img && (
+                <div className="sa-tip">
+                  <strong>{t("რომელი ფოტო გამოდგება?", "Which photo works best?", "Какое фото подойдёт?")}</strong>
+                  <small>
+                    {t(
+                      "აირჩიე ახლო კადრი, მკაფიო თვალებითა და სადა ფონით. წყვილისთვის ორივე სახე თანაბრად უნდა იყოს განათებული.",
+                      "Use a close crop, clear eyes and a simple background. For couples, choose even lighting on both faces.",
+                      "Выберите крупный план с чёткими глазами и простым фоном. У пары оба лица должны быть освещены равномерно.",
+                    )}
+                  </small>
+                </div>
+              )}
               {img && (
                 <>
                   <small className="sa-framing" role="status">
@@ -536,27 +819,78 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                       ? t("სახეს ვეძებთ ფოტოზე…", "Finding the face…", "Ищем лицо на фото…")
                       : framing === "found"
                         ? t(
-                            "სახე ავტომატურად ჩავსვით ჩარჩოში. საჭიროების შემთხვევაში გადაათრიე ან გაადიდე.",
-                            "We placed the face in the frame. Drag or zoom to fine-tune.",
-                            "Мы поместили лицо в рамку. При необходимости перетащите или увеличьте.",
+                            "სახე ავტომატურად ჩავსვით ჩარჩოში. საჭიროების შემთხვევაში აირჩიე „ფოტო“ და გადაადგილე კადრი.",
+                            "Auto-framed. Choose Photo to move or zoom the image.",
+                            "Кадр подобран автоматически. Выберите «Фото», чтобы передвинуть изображение.",
                           )
                         : t(
-                            "გადაათრიე ფოტო მარცხნივ და გაადიდე, რომ სახემ ჩარჩო შეავსოს.",
-                            "Drag and zoom the photo on the left so the face fills the frame.",
-                            "Перетащите и увеличьте фото слева, чтобы лицо заполнило рамку.",
+                            "აირჩიე „ფოტო“, რომ კადრი გადაადგილო ან გაადიდო.",
+                            "Drag and zoom the photo so the face fills the frame.",
+                            "Перетащите и увеличьте фото, чтобы лицо заполнило рамку.",
                           )}{" "}
-                    {faces.length > 1
-                      ? t(
-                          "ორი სახისთვის აირჩიე 45 სმ და 400 ლურსმანი, რომ ორივე მკაფიოდ გამოჩნდეს.",
-                          "For two faces choose 45 cm and 400 pins so both stay clear.",
-                          "Для двух лиц выберите 45 см и 400 гвоздей, чтобы оба были чёткими.",
-                        )
-                      : t(
-                          "საუკეთესო შედეგს ახლო, კარგად განათებული სახე იძლევა.",
-                          "A close, well-lit face gives the best result.",
-                          "Лучший результат даёт крупное, хорошо освещённое лицо.",
-                        )}
+                    {faces.length > 1 &&
+                      (print
+                        ? t(
+                            "ორივე სახე მოაქციე ჩარჩოში. წყვილისთვის სცადე 25 სმ წრე და მაღალი სიმკვრივე.",
+                            "Keep both faces in the frame. Try a 25 cm circle with high density.",
+                            "Оба лица должны попасть в кадр. Для пары попробуйте круг 25 см с высокой плотностью.",
+                          )
+                        : t(
+                            "წყვილისთვის სცადე 45 სმ და 400 ლურსმანი.",
+                            "Try 45 cm and 400 pins for two faces.",
+                            "Для пары попробуйте 45 см и 400 гвоздей.",
+                          ))}
+                    {framing !== "searching" &&
+                      img &&
+                      Math.min(img.naturalWidth, img.naturalHeight) / crop.zoom < 450 &&
+                      t(
+                        " ამ მასშტაბზე დეტალები იკარგება. სცადე უფრო დიდი ფოტო.",
+                        " This crop is small. Try a higher resolution photo.",
+                        " При таком масштабе теряются детали. Попробуйте фото большего размера.",
+                      )}
                   </small>
+                  <fieldset>
+                    <legend>{t("ფოტოს დამუშავება", "Photo treatment", "Обработка фото")}</legend>
+                    <div className="b-choice sa-presets">
+                      {[
+                        { name: t("ავტო", "Auto", "Авто"), values: defaultAdjust },
+                        {
+                          name: t("კონტური", "Contours", "Контуры"),
+                          values: { ...defaultAdjust, brightness: 0.06, contrast: 1.35, detail: 1, focus: 0.95 },
+                        },
+                        {
+                          name: t("რბილი", "Soft", "Мягко"),
+                          values: { ...defaultAdjust, brightness: 0.04, contrast: 0.95, detail: 0.35, focus: 0.65 },
+                        },
+                      ].map(({ name, values }) => (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={
+                            adj.focus === values.focus &&
+                            adj.detail === values.detail &&
+                            adj.contrast === values.contrast &&
+                            adj.brightness === values.brightness
+                          }
+                          onClick={() => {
+                            setAdj({ ...values, invert: adj.invert });
+                            setView("art");
+                          }}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {soft && current && (
+                    <small className="sa-warning">
+                      {t(
+                        "ფოტოს დაბალი კონტრასტი აქვს. სცადე „კონტური“ ან AI პრომპტი.",
+                        "This photo has low contrast. Try Contours or the AI prompt.",
+                        "Низкая контрастность. Попробуйте «Контуры» или промпт для ИИ.",
+                      )}
+                    </small>
+                  )}
                   {slider(
                     t("მასშტაბი", "Zoom", "Масштаб"),
                     crop.zoom,
@@ -564,18 +898,27 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                     4,
                     0.05,
                     (v) => {
+                      setView("photo");
                       touched.current = true;
                       setCrop((c) => ({ ...c, zoom: v }));
                     },
                     (v) => v.toFixed(2) + "×",
                   )}
-                  {slider(t("სიკაშკაშე", "Brightness", "Яркость"), adj.brightness, -0.3, 0.3, 0.02, (v) => setAdj((a) => ({ ...a, brightness: v })), pct)}
+                  {slider(
+                    t("სიკაშკაშე", "Brightness", "Яркость"),
+                    adj.brightness,
+                    -0.3,
+                    0.3,
+                    0.02,
+                    (v) => setAdj((a) => ({ ...a, brightness: v })),
+                    pct,
+                  )}
                   {slider(
                     t("კონტრასტი", "Contrast", "Контраст"),
                     adj.contrast,
                     0.6,
                     2,
-                    0.05,
+                    0.01,
                     (v) => setAdj((a) => ({ ...a, contrast: v })),
                     (v) => v.toFixed(2),
                   )}
@@ -593,18 +936,22 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                     adj.focus,
                     0,
                     1,
-                    0.05,
+                    0.01,
                     (v) => setAdj((a) => ({ ...a, focus: v })),
                     (v) => Math.round(v * 100) + "%",
                   )}
                   {plain && (
                     <label className="b-check">
-                      <input type="checkbox" checked={adj.background !== false} onChange={(e) => setAdj((a) => ({ ...a, background: e.target.checked }))} />
+                      <input
+                        type="checkbox"
+                        checked={adj.background !== false}
+                        onChange={(e) => setAdj((a) => ({ ...a, background: e.target.checked }))}
+                      />
                       <span>
                         {t(
-                          "ერთფეროვანი ფონი ძაფის გარეშე დარჩეს: ყველა ძაფი სახეზე წავა.",
-                          "Leave the plain background without thread, so every line goes to the face.",
-                          "Однотонный фон без нити: все линии уйдут на лицо.",
+                          "შეამცირე ერთფეროვანი ფონის გავლენა.",
+                          "Reduce the influence of a plain background.",
+                          "Уменьшить влияние однотонного фона.",
                         )}
                       </span>
                     </label>
@@ -615,10 +962,14 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                   </button>
                 </>
               )}
-              <button type="button" className="b-main" disabled={!img} onClick={() => setStep(1)}>
-                {t("გაგრძელება", "Continue", "Далее")}
-                <ArrowRight />
-              </button>
+              {img && (
+                <button type="button" className="b-main" disabled={!current || lines < 50} onClick={() => steps(1)}>
+                  {running
+                    ? t("ესკიზი მზადდება…", "Preparing preview…", "Готовим эскиз…")
+                    : t("ნახე ესკიზი და აირჩიე ზომა", "Preview and choose size", "Эскиз и выбор размера")}
+                  <ArrowRight />
+                </button>
+              )}
               <small className="b-private">
                 <LockKeyhole size={14} />
                 {t(
@@ -632,7 +983,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
             <div className="b-stack">
               <fieldset>
                 <legend>{t("ფორმა", "Shape", "Форма")}</legend>
-                <div className="b-choice">
+                <div className="b-choice sa-shapes">
                   {shapes.map((s) => (
                     <button key={s} type="button" aria-pressed={shape === s} onClick={() => setShape(s)}>
                       {shapeIcon[s]}
@@ -647,11 +998,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                   <small>
                     ·{" "}
                     {print
-                      ? t(
-                          "ერთ ნაწილად იბეჭდება; 25 სმ-ზე დეტალი საუკეთესოა",
-                          "printed in one piece; 25 cm shows the most detail",
-                          "печать одной деталью; на 25 см больше всего деталей",
-                        )
+                      ? t("დიდ ზომაზე მეტი დეტალი ჩანს", "larger frames reveal finer detail", "на большем размере видно больше деталей")
                       : t("პორტრეტისთვის საუკეთესოა 40–45 სმ", "40–45 cm is best for portraits", "Для портрета лучше 40–45 см")}
                   </small>
                 </legend>
@@ -674,11 +1021,19 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                   </small>
                 </legend>
                 <div className="b-choice sa-pins">
-                  {pinList.map((p) => (
-                    <button key={p} type="button" aria-pressed={pinCount === p} disabled={!fits(shape, size, p)} onClick={() => setPins(p)}>
-                      {p}
-                    </button>
-                  ))}
+                  {pinList
+                    .filter((p, i) => !print || i === pinList.length - 1 || presetPins(p) !== presetPins(pinList[i + 1]))
+                    .map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        aria-pressed={actualPins === presetPins(p)}
+                        disabled={!fits(shape, size, p)}
+                        onClick={() => setPins(p)}
+                      >
+                        {presetPins(p)}
+                      </button>
+                    ))}
                 </div>
                 <small>
                   {print
@@ -730,7 +1085,7 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                       <input type="checkbox" checked={adj.invert} onChange={(e) => setAdj((a) => ({ ...a, invert: e.target.checked }))} />
                       <span>
                         {t(
-                          "ნათელი სახე (ფოტოს ტონებით). ჩვეულებრივ თეთრი ძაფი იგივე ნახატს ხატავს, რასაც შავი, როგორც ცარცი დაფაზე: თმა და ნაკვთები ასე უკეთ იკითხება.",
+                          "ნათელი სახე (ფოტოს ტონებით). ჩვეულებრივ თეთრი ძაფი ფოტოს მუქ უბნებს მიჰყვება. ამ არჩევანით ნათელ უბნებს გაჰყვება.",
                           "Light face (the photo's own tones). By default white thread draws the same picture as black, like chalk on a board: hair and features read better that way.",
                           "Светлое лицо (тона фото). Обычно белая нить рисует ту же картину, что и чёрная, как мел на доске: волосы и черты читаются лучше.",
                         )}
@@ -778,37 +1133,70 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                   </div>
                 )}
                 <div>
-                  <strong>{print ? "0" : parts}</strong>
+                  <strong>{print ? actualPins : parts}</strong>
                   {print
-                    ? t("ძაფი და ლურსმანი", "thread or nails", "нитей и гвоздей")
+                    ? t("სამაგრი", "pins", "штифтов")
                     : parts > 1
                       ? t("ნაწილად ბეჭდვა", "printed parts", "части рамки")
                       : t("ერთიანი ჩარჩო", "one-piece frame", "цельная рамка")}
                 </div>
               </div>
               <div className="b-line">
-                {print ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art") : "String Art"} · {size / 10} {t("სმ", "cm", "см")}{" "}
+                {print ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art") : "String Art"} · {size / 10}{" "}
+                {t("სმ", "cm", "см")}{" "}
                 <strong>{price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : price + " ₾"}</strong>
               </div>
+              <small>
+                {t(
+                  "ესკიზი სიმულაციაა. განათებამ და კედლის ფერმა შეიძლება შეცვალოს საბოლოო იერი.",
+                  "This is a simulation. Lighting and wall colour affect the finished piece.",
+                  "Это симуляция. Освещение и цвет стены влияют на итоговый вид.",
+                )}
+              </small>
               <div className="b-buttons">
-                <button type="button" aria-label={names[0]} onClick={() => setStep(0)}>
+                <button type="button" aria-label={names[0]} onClick={() => steps(0)}>
                   <ArrowLeft />
                 </button>
-                <button type="button" className="b-main" disabled={running || !current || lines < 50} onClick={() => setStep(2)}>
-                  {names[2]}
+                <button type="button" className="b-main" disabled={running || !current || lines < 50} onClick={() => steps(sample ? 0 : 2)}>
+                  {sample ? t("ატვირთე შენი ფოტო", "Use your own photo", "Загрузить своё фото") : names[2]}
                   {running ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
                 </button>
               </div>
             </div>
           ) : (
-            <form className="b-stack" onSubmit={order}>
+            <form
+              className="b-stack"
+              onSubmit={order}
+              onInput={(e) => {
+                const field = e.target as HTMLInputElement;
+                const { name, value } = field;
+                if (Object.hasOwn(draft, name)) setDraft((prev) => ({ ...prev, [name]: value }));
+              }}
+            >
+              <div className="sa-tip">
+                <strong>
+                  {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {lines} {t("ხაზი", "lines", "линий")}
+                </strong>
+                <small>
+                  {print ? "PLA" : t("ძაფი", "Thread", "Нить")} · {white ? colorName.white : colorName.black}{" "}
+                  {!print && " · " + t("ჩარჩო", "Frame", "Рамка") + " · " + colorName[frameColor]}
+                </small>
+              </div>
               <label>
                 {t("სახელი", "Name", "Имя")}
-                <input required name="name" autoComplete="name" maxLength={80} />
+                <input required name="name" defaultValue={draft.name} autoComplete="name" maxLength={80} />
               </label>
               <label>
                 {t("ტელეფონი", "Mobile", "Телефон")}
-                <input type="tel" name="phone" autoComplete="tel" required maxLength={32} placeholder="+995 5XX XX XX XX" />
+                <input
+                  type="tel"
+                  name="phone"
+                  defaultValue={draft.phone}
+                  autoComplete="tel"
+                  required
+                  maxLength={32}
+                  placeholder="+995 5XX XX XX XX"
+                />
               </label>
               <label>
                 {t("მიწოდება", "Delivery", "Доставка")}
@@ -823,20 +1211,22 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
               </label>
               <label>
                 {t("მისამართი", "Address", "Адрес")}
-                <input name="address" autoComplete="street-address" required maxLength={180} />
+                <input name="address" defaultValue={draft.address} autoComplete="street-address" required maxLength={180} />
               </label>
               <label>
                 {t("კომენტარი", "Order notes", "Комментарий")}
-                <textarea name="notes" maxLength={500} />
+                <textarea name="notes" defaultValue={draft.notes} maxLength={500} />
               </label>
               <div className="b-line">
                 {t("ჯამი", "Total", "Итого")}
                 <strong>
-                  {price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : (price + config.delivery[area]).toFixed(2) + " ₾"}
+                  {price === null
+                    ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу")
+                    : (price + config.delivery[area]).toFixed(2) + " ₾"}
                 </strong>
               </div>
               <label className="b-check">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                <input type="checkbox" name="consent" value="yes" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>
                   {t(
                     "ფოტოს გამოყენების უფლება მაქვს და ვეთანხმები მის დამუშავებას სტუდიაში.",
@@ -857,13 +1247,15 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                 )}
               </label>
               {!open && (
-                <p className="b-note">{t("სტუდია ჯერ არ იღებს შეკვეთებს.", "The studio is not accepting orders yet.", "Студия пока не принимает заказы.")}</p>
+                <p className="b-note">
+                  {t("სტუდია ჯერ არ იღებს შეკვეთებს.", "The studio is not accepting orders yet.", "Студия пока не принимает заказы.")}
+                </p>
               )}
               <div className="b-buttons">
-                <button type="button" aria-label={names[1]} onClick={() => setStep(1)}>
+                <button type="button" aria-label={names[1]} disabled={busy} onClick={() => steps(1)}>
                   <ArrowLeft />
                 </button>
-                <button type="submit" className="b-main" disabled={busy || !consent || !open}>
+                <button type="submit" className="b-main" disabled={busy || !consent || !open || !current || running || lines < 50}>
                   {t("შეკვეთის გაგზავნა", "Submit order", "Отправить заказ")}
                   {busy ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
                 </button>

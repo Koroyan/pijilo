@@ -42,28 +42,33 @@ npm start
 
 `/ka/custom-3d` (also `/en`, `/ru`) is the hub for everything made from the customer's own photo: the 3D bust (`/custom-3d/bust`), String Art (`/custom-3d/string-art`) and the PIJILO figurine (`/order`). New products get a card there.
 
-## String Art
+## String Art Studio v2
 
-A photo becomes one continuous thread between hundreds of numbered pins on a 3D-printed frame. No generative AI and no paid service: everything is computed by `src/lib/string-art/engine.ts`, the same file in the browser (live preview), the server and `scripts/string-art-mesh.mjs`, so the customer's preview, the instructions and the frame always agree.
+Both modes are available under `/{locale}/custom-3d/` for `ka`, `en` and `ru`.
 
-- The customer uploads a photo and the studio frames the face itself: MediaPipe's face detector (BlazeFace, Apache-2.0) runs in the browser, so the photo isn't uploaded. Its model is `public/string-art/face-detector.tflite`, and `scripts/copy-vendor.mjs` copies the runtime to `public/vendor/mediapipe/` on install; that folder is git-ignored. Several faces (a couple) are framed together. Without a face found, a plain backdrop gives the outline and the head sits above the neck. The customer can still drag and zoom, adjust brightness, contrast, detail and focus (which fades away from the faces), then pick the shape (circle, square, heart), size (20, 30, 40, 45 cm), pin count (160–400), density, thread colour (black on a light wall, white on a dark wall) and frame colour. The picture is recalculated live in a second or two. Faces read best from 40 cm with a close crop.
-- The engine: a plain background (studio, AI portrait, figurine) is found and left without thread. The walk is greedy and minimises squared error close to linear light (γ 1.6), with overlap-aware coverage (c ← c + w·(1 − c)), diagonal length, feature-weighted errors, a minimum chord span of 15 % of the pins and no repeated chord. It is planned for a line budget: density 1–5 is 1600–3600 lines on a 40 cm frame, scaled with size. A face drawn with ~2600 lines reads far better than the ~1000 an exact tone match allows; the planned thread is never heavier than the real 0.18 mm thread and never lighter than a quarter of it. It is deterministic.
-- The frame: a band with pins near its inner edge, numbers every 10 pins, two countersunk screw holes. Printed pins (Ø3.2 mm) where there are ≥ 5.2 mm between pins; denser rows use 1.2 × 20 mm metal nails pressed into printed holes in a 7 mm band. Frames over 25 cm print in four parts, cut between pins, with dovetail keys (a plain glued joint where the band is too narrow, e.g. the heart's cleft); every part fits a 256 mm bed and prints without supports.
-- An order (`POST /api/string-art`) stores the prepared photo, then makes the frame STL(s), `instructions.txt` (pin order, in rows of 10, Georgian and English) and a preview after the response, and sends the owner's Telegram the details, the preview with the photo, and the files. Files live privately in `DATA_DIR/uploads/string-art/<SA-reference>/`; the admin request page shows and downloads them.
-- Prices: `STRING_PRICE_200`, `_300`, `_400`, `_450` (GEL, blank = quote). Tests: `npm run test:string-art` (after `npm run build`).
+- **Printed** at `string-art-print` builds a frame and filament strands on a Bambu Lab P2S. Sizes are 15, 20 and 25 cm. A square stops at 20 cm to clear the excluded bed corner.
+- **Hand-wound** at `string-art` builds a frame for one continuous length of thread. Sizes are 20, 30, 40 and 45 cm with 160–400 pins, subject to spacing. The 20 cm frame prints as one piece. Larger frames have four parts.
 
-### Printed String Art (`/custom-3d/string-art-print`)
+Customers can try a sample, drop a JPG, PNG or WebP, inspect the original crop and tones, adjust the image, and save a full-size PNG. MediaPipe runs on the device. Several faces in a couple stay in one frame. The optional English prompts for a portrait, a couple or a pet target grayscale input for the algorithm. Copying a prompt sends no image. The customer can choose to use an external editor and bring its result back. Neither local generation nor checkout needs an AI API key.
 
-The printer draws the threads itself, the technique of stringart3d.com. The studio is the same as String Art; the result is computed with a 0.1 mm strand and a line budget of 600–1450 strands. Bambu Studio's preview stalls on much more than ~1500 air strands, so 1450 is the ceiling. Sizes are 15, 20 and 25 cm; a square stops at 20 cm, clear of the P2S's excluded front-left corner. There are 300, 500 or 800 anchor points. Physical pins stand 1.22 mm apart, so with more anchors than pins, neighbouring anchors share a pin.
+The solver runs in a cancellable Web Worker with a chunked fallback. It separates local details from broad shadows, scores the remaining contrast along candidate lines and penalises crowded directions. It refines pairs of adjacent strands while keeping the path continuous. It excludes duplicate edges, nearby pins and paths crossing the cutout of a heart.
 
-`scripts/string-art-print.mjs` writes `string-art.gcode.3mf`, a ready Bambu Lab P2S print file: 0.4 mm nozzle, PLA, textured PEI. The owner opens it in Bambu Studio and presses Print plate. It prints in four steps:
+The print presets request up to 300, 500 or 800 pins. The UI shows the feasible count, with at least 1.22 mm between centres. For example, the 25 cm circle has up to 626 physical pins. The density control sets a budget of 600–1,450 strands. Preview and print share pin coordinates, launch offsets and the length-dependent strand width. The downloadable print simulation and studio preview use the same 1,400 px rasteriser. Lighting, material, tension and the wall change how the finished object looks.
 
-1. A 5 mm rim of 12 concentric layers.
-2. A 0.6 mm pin at each point.
-3. Every strand at 200 °C with full fan. The nozzle bonds the strand on the pin, rises to about 5.2–5.5 mm, moves at 62 mm/s with about 0.0035 mm of filament per mm, comes down and bonds on the next pin.
-4. Three cover rings at 220 °C lock the strands.
+### Orders and recovery
 
-The start and end G-code are Bambu Studio's own P2S output, kept in `scripts/string-art-print/`. Only the levelling area, the times and the final lift are filled in. To refresh them, slice a plain ring of the right footprint in Bambu Studio and replace the head and tail at `; MACHINE_START_GCODE_END` and `M981 S0`. Prices: `STRING_PRINT_PRICE_150`, `_200`, `_250`.
+Run on Node 24 with persistent, writable `DATA_DIR` and the project scripts available to the Node process. Set `ADMIN_PASSWORD` to enable orders. Configure `STRING_PRINT_PRICE_150`, `STRING_PRINT_PRICE_200`, `STRING_PRINT_PRICE_250` and `STRING_PRICE_200`, `STRING_PRICE_300`, `STRING_PRICE_400`, `STRING_PRICE_450` in GEL before delivery. A blank price means the studio quotes the customer. Order submission takes no payment.
+
+The server checks consent and validates the approved pin sequence against the selected geometry, visit limits and line count. Machine commands are generated only by the server. Each submission saves a request and a durable SQLite job together. Retrying the same form with the same key returns the same reference. The background process picks up interrupted jobs after the five-minute lease expires. It retries a failed build once after 30 seconds. For persistent failures check the server log, correct the cause and retry on the admin request page.
+
+Files stay under `DATA_DIR/uploads/string-art/<reference>/`. Back up this folder and the database together. The signed-in admin can download the photo, preview and workshop files. Configured Telegram notifications also send the customer details, images and files to the owner chat.
+
+- Printed orders produce `string-art.gcode.3mf` and `print.txt`. Review the path and machine profile in Bambu Studio before printing. Validate with a physical sample on a P2S with a 0.4 mm nozzle, PLA and textured PEI before accepting production work. No job is sent to the printer automatically.
+- Hand-wound orders produce frame STLs and `instructions.txt` with Georgian and English winding instructions.
+
+Run `npm run lint`, `npm run build` and `npm run test:string-art`. The integration suite uses isolated storage and a mock Telegram server. It checks all supported printed pin layouts, the print preview, strand coordinates in the G-code, private downloads, duplicate submissions and malformed pin sequences.
+
+The start and end G-code are Bambu Studio's own P2S output, kept in `scripts/string-art-print/`. Only the levelling area, the times and the final lift are filled in. To refresh them, slice a plain ring of the right footprint in Bambu Studio and replace the head and tail at `; MACHINE_START_GCODE_END` and `M981 S0`.
 
 ## Custom 3D portrait studio
 
