@@ -11,11 +11,28 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import sharp from "sharp";
 
 const E = await import(pathToFileURL(join(process.cwd(), "src/lib/string-art/engine.ts")).href);
+/** Reads a ZIP (stored or deflated entries) into name → bytes. */
+function unzip(buf) {
+  const files = new Map();
+  let at = 0;
+  while (buf.readUInt32LE(at) === 0x04034b50) {
+    const method = buf.readUInt16LE(at + 8),
+      size = buf.readUInt32LE(at + 18),
+      nameLen = buf.readUInt16LE(at + 26),
+      extra = buf.readUInt16LE(at + 28);
+    const name = buf.toString("utf8", at + 30, at + 30 + nameLen);
+    const data = buf.subarray(at + 30 + nameLen + extra, at + 30 + nameLen + extra + size);
+    files.set(name, method === 8 ? inflateRawSync(data) : data);
+    at += 30 + nameLen + extra + size;
+  }
+  return files;
+}
 const R = E.RES;
 // A synthetic portrait-like target: a dark disc with a lighter "face" and two dark "eyes".
 const target = new Uint8Array(R * R);
@@ -35,12 +52,16 @@ const a = E.solveAll(problem),
   b = E.solveAll(problem);
 assert.deepEqual(a.sequence, b.sequence, "the same photo must give the same thread path (browser = server)");
 const budget = E.linesFor(3, 400);
-assert.ok(a.sequence.length > budget * 0.6 && a.sequence.length <= Math.round(budget * 1.3) + 1, `about the planned ${budget} lines (got ${a.sequence.length - 1})`);
+assert.ok(
+  a.sequence.length > budget * 0.6 && a.sequence.length <= Math.round(budget * 1.3) + 1,
+  `about the planned ${budget} lines (got ${a.sequence.length - 1})`,
+);
 assert.equal(E.linesFor(3, 200), budget / 2, "a frame half the size gets half the lines");
 // A plain backdrop is found and left without thread; a busy one is left alone.
 const lum = new Float32Array(R * R).fill(0.97);
 for (let y = 0; y < R; y++)
-  for (let x = 0; x < R; x++) if (Math.hypot(x - R / 2, y - R * 0.45) < R * 0.3 || (y > R * 0.7 && Math.abs(x - R / 2) < R * 0.35)) lum[y * R + x] = 0.45 + 0.1 * Math.sin(x / 7);
+  for (let x = 0; x < R; x++)
+    if (Math.hypot(x - R / 2, y - R * 0.45) < R * 0.3 || (y > R * 0.7 && Math.abs(x - R / 2) < R * 0.35)) lum[y * R + x] = 0.45 + 0.1 * Math.sin(x / 7);
 const subj = E.subject(lum);
 assert.ok(subj && subj[R * 5 + 5] === 0 && subj[(R / 2) * R + R / 2] === 1, "plain background detected");
 const prepared = E.prepare(lum, E.defaultAdjust, subj);
@@ -70,7 +91,9 @@ console.log("Engine: deterministic, constrained, pin 0 at the top, clockwise");
 
 // 2. Files for every shape, one piece and four parts.
 const work = mkdtempSync(join(tmpdir(), "pijilo-sa-"));
-const targetPng = await sharp(Buffer.from(target), { raw: { width: R, height: R, channels: 1 } }).png().toBuffer();
+const targetPng = await sharp(Buffer.from(target), { raw: { width: R, height: R, channels: 1 } })
+  .png()
+  .toBuffer();
 const stlBox = (file) => {
   const buf = readFileSync(file);
   const n = buf.readUInt32LE(80);
@@ -101,9 +124,18 @@ try {
     execFileSync(process.execPath, ["-e", `require("fs").mkdirSync(${JSON.stringify(dir)})`]);
     await sharp(targetPng).toFile(join(dir, "target.png"));
     const out = JSON.parse(
-      execFileSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/string-art-mesh.mjs", dir, JSON.stringify({ shape, size, pins, density: 2, reference: "SA-TEST" })], {
-        encoding: "utf8",
-      }),
+      execFileSync(
+        process.execPath,
+        [
+          "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+          "scripts/string-art-mesh.mjs",
+          dir,
+          JSON.stringify({ shape, size, pins, density: 2, reference: "SA-TEST" }),
+        ],
+        {
+          encoding: "utf8",
+        },
+      ),
     );
     assert.equal(out.parts, size > 250 ? 4 : 1, `${shape} ${size}: parts`);
     assert.equal(out.style, E.pinStyle(shape, size, pins));
@@ -122,6 +154,63 @@ try {
     assert.ok(existsSync(join(dir, "preview.png")));
   }
   console.log("Files: circle (one piece), square and heart (four keyed parts), all fit the bed");
+
+  // 2b. Printed String Art: a ready Bambu Lab P2S .gcode.3mf.
+  assert.equal(E.printFits("square", 250, 240), false, "a 25 cm square would reach the P2S's excluded corner");
+  assert.equal(E.printFits("circle", 150, 800), true);
+  assert.ok(E.physicalPins("circle", 150, 800) < 800, "800 anchors share pins 1.22 mm apart on a 15 cm ring");
+  for (const [shape, size, pins] of [
+    ["circle", 250, 800],
+    ["heart", 150, 300],
+    ["square", 200, 300],
+  ]) {
+    const dir = join(work, `print-${shape}-${size}`);
+    execFileSync(process.execPath, ["-e", `require("fs").mkdirSync(${JSON.stringify(dir)})`]);
+    await sharp(targetPng).toFile(join(dir, "target.png"));
+    const out = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+          "scripts/string-art-print.mjs",
+          dir,
+          JSON.stringify({ shape, size, pins, density: 2, reference: "SA-TEST" }),
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.deepEqual(out.files, ["string-art.gcode.3mf"]);
+    const entries = unzip(readFileSync(join(dir, "string-art.gcode.3mf")));
+    for (const name of [
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "3D/3dmodel.model",
+      "Metadata/plate_1.gcode",
+      "Metadata/plate_1.gcode.md5",
+      "Metadata/slice_info.config",
+      "Metadata/project_settings.config",
+      "Metadata/plate_1.png",
+    ])
+      assert.ok(entries.has(name), `${shape} ${size}: ${name} in the 3MF`);
+    const gcode = entries.get("Metadata/plate_1.gcode").toString("utf8");
+    assert.equal(entries.get("Metadata/plate_1.gcode.md5").toString(), createHash("md5").update(gcode).digest("hex").toUpperCase(), "checksum");
+    assert.ok(!/\{\{\w+\}\}/.test(gcode), "no template placeholder left");
+    assert.match(gcode, /^; BambuStudio /m);
+    assert.match(gcode, /G29 A1 X[\d.]+ Y[\d.]+ I[\d.]+ J[\d.]+/, "bed levelling over the print");
+    assert.match(gcode, /; MACHINE_START_GCODE_END[\s\S]*; MACHINE_END_GCODE_START/);
+    const spans = gcode.split("\n").filter((l) => / F3726$/.test(l)).length;
+    assert.equal(spans, out.lines * 2, `${shape} ${size}: every line is one strand (rise + span)`);
+    // Nothing outside the 256 mm bed or into the excluded front-left corner; strands stay low.
+    for (const l of gcode.slice(gcode.indexOf("; MACHINE_START_GCODE_END"), gcode.indexOf("; MACHINE_END_GCODE_START")).split("\n")) {
+      const m = l.match(/^G[01] X([\d.]+) Y([\d.]+)/);
+      if (!m) continue;
+      const [x, y] = [+m[1], +m[2]];
+      assert.ok(x >= 0 && y >= 0 && x <= 256 && y <= 256 && !(x < 18 && y < 28), `${shape} ${size}: ${l}`);
+    }
+    assert.ok(out.mm[2] < 7, "strands below 7 mm");
+    assert.ok(Math.abs(Math.max(out.mm[0], out.mm[1]) - size) < 1, `${shape} ${size}: outer size`);
+  }
+  console.log("Printed: P2S .gcode.3mf with checksum, levelling, one strand per line, inside the bed");
 
   // 3. The order route, with a stand-in Telegram.
   const sent = [];
@@ -176,10 +265,21 @@ try {
       return fetch(url, { method: "POST", headers: { "x-pijilo": "string-art" }, body: f });
     };
     const params = { shape: "square", size: 300, pins: 240, density: 2, threadColor: "black", frameColor: "wood" };
-    const contact = { name: "PIJILO QA", phone: "+995 555 00 00 00", area: "tbilisi", address: "Test 1", notes: "გთხოვთ შეფუთვა", confirm: "yes", locale: "ka" };
+    const contact = {
+      name: "PIJILO QA",
+      phone: "+995 555 00 00 00",
+      area: "tbilisi",
+      address: "Test 1",
+      notes: "გთხოვთ შეფუთვა",
+      confirm: "yes",
+      locale: "ka",
+    };
     const photo = [readFileSync("public/samples/photo.webp"), "image/webp", "photo.webp"];
     const smallTarget = [await sharp(targetPng).resize(100, 100).png().toBuffer(), "image/png", "target.png"];
-    assert.equal((await order({ ...contact, params: JSON.stringify({ ...params, pins: 999 }) }, { target: [targetPng, "image/png", "t.png"], photo })).status, 400);
+    assert.equal(
+      (await order({ ...contact, params: JSON.stringify({ ...params, pins: 999 }) }, { target: [targetPng, "image/png", "t.png"], photo })).status,
+      400,
+    );
     assert.equal((await order({ ...contact, params: JSON.stringify(params) }, { target: smallTarget, photo })).status, 400);
     const res = await order({ ...contact, params: JSON.stringify(params) }, { target: [targetPng, "image/png", "t.png"], photo });
     assert.equal(res.status, 200);
@@ -201,6 +301,27 @@ try {
     const folder = join(data, "uploads", "string-art", reference);
     assert.ok(existsSync(join(folder, "summary.json")) && existsSync(join(folder, "photo.jpg")));
     console.log("Order: validated, files made after the response, Telegram got details, pictures and files");
+
+    // A printed String Art order: the print file and its instructions reach Telegram.
+    const printParams = { kind: "print", shape: "circle", size: 150, pins: 500, density: 1, threadColor: "black" };
+    assert.equal(
+      (
+        await order(
+          { ...contact, params: JSON.stringify({ ...printParams, shape: "square", size: 250 }) },
+          { target: [targetPng, "image/png", "t.png"], photo },
+        )
+      ).status,
+      400,
+    );
+    const printed = await order({ ...contact, params: JSON.stringify(printParams) }, { target: [targetPng, "image/png", "t.png"], photo });
+    assert.equal(printed.status, 200);
+    const printRef = (await printed.json()).reference;
+    for (let i = 0; i < 120 && !sent.some((m) => m.latin.includes(`PIJILO-${printRef}-string-art.gcode.3mf`)); i++) await wait(500);
+    const printDetails = sent.find((m) => m.method === "sendMessage" && m.text.includes(printRef));
+    assert.ok(printDetails && printDetails.text.includes("ბეჭდვადი String Art") && printDetails.text.includes("500 ქინძისთავი"), "printed order details");
+    const printFiles = sent.find((m) => m.latin.includes(`PIJILO-${printRef}-string-art.gcode.3mf`));
+    assert.ok(printFiles && printFiles.latin.includes(`PIJILO-${printRef}-print.txt`), "print file and instructions to Telegram");
+    console.log("Printed order: validated (no 25 cm square), .gcode.3mf and instructions to Telegram");
   } finally {
     server.kill();
     await closed;

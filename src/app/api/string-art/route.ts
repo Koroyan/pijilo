@@ -9,7 +9,7 @@ import { adminConfigured, isAdmin } from "@/lib/admin/auth";
 import { run } from "@/lib/server/db";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { validPhone } from "@/lib/order-input";
-import { RES, pinCounts, pinStyle, shapes, sizes, type Shape } from "@/lib/string-art/engine";
+import { RES, pinCounts, pinStyle, printFits, printPins, printSizes, shapes, sizes, type Shape } from "@/lib/string-art/engine";
 import { folder, isReference, stringConfig } from "@/lib/string-art/server";
 import { notifyStringArt } from "@/lib/string-art/notify";
 
@@ -29,6 +29,8 @@ const served: Record<string, string> = {
   "frame-2.stl": "model/stl",
   "frame-3.stl": "model/stl",
   "frame-4.stl": "model/stl",
+  "string-art.gcode.3mf": "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
+  "print.txt": "text/plain; charset=utf-8",
 };
 
 /** Owner-only downloads: /api/string-art?ref=SA-…&file=frame.stl */
@@ -73,13 +75,29 @@ export async function POST(req: NextRequest) {
   } catch {
     return fail("fields");
   }
+  // Thread String Art (wound by hand) or printed String Art (the lines themselves printed).
+  const kind = p.kind === "print" ? "print" : "thread";
   const shape = String(p.shape),
     size = Number(p.size),
     pins = Number(p.pins),
     density = Number(p.density),
     threadColor = String(p.threadColor),
-    frameColor = String(p.frameColor);
+    frameColor = kind === "print" ? "-" : String(p.frameColor);
+  const fits =
+    kind === "print"
+      ? printSizes.includes(size) &&
+        printPins.includes(pins) &&
+        shapes.includes(shape as never) &&
+        printFits(shape as Shape, size, pins) &&
+        ["black", "white"].includes(threadColor)
+      : sizes.includes(size) &&
+        pinCounts.includes(pins) &&
+        shapes.includes(shape as never) &&
+        !!pinStyle(shape as Shape, size, pins) &&
+        ["black", "white"].includes(threadColor) &&
+        frameColors.includes(frameColor);
   if (
+    !fits ||
     !name ||
     name.length > 80 ||
     phone.length > 32 ||
@@ -91,14 +109,9 @@ export async function POST(req: NextRequest) {
     !["ka", "en", "ru"].includes(locale) ||
     get("confirm") !== "yes" ||
     !shapes.includes(shape as never) ||
-    !sizes.includes(size) ||
-    !pinCounts.includes(pins) ||
-    !pinStyle(shape as Shape, size, pins) ||
     !Number.isInteger(density) ||
     density < 1 ||
-    density > 5 ||
-    !["black", "white"].includes(threadColor) ||
-    !frameColors.includes(frameColor)
+    density > 5
   )
     return fail("fields");
   const target = f.get("target"),
@@ -121,22 +134,38 @@ export async function POST(req: NextRequest) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(join(dir, "target.png"), targetPng, { mode: 0o600 });
     await writeFile(join(dir, "photo.jpg"), photoJpg, { mode: 0o600 });
-    await writeFile(join(dir, "params.json"), JSON.stringify({ shape, size, pins, density, threadColor, frameColor, adjust: p.adjust ?? null }));
+    await writeFile(
+      join(dir, "params.json"),
+      JSON.stringify({ kind, shape, size, pins, density, threadColor, frameColor, adjust: p.adjust ?? null }),
+    );
   } catch {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
     return fail("photos");
   }
 
   const config = stringConfig();
-  const price = config.prices[String(size)] ?? null;
+  const price = (kind === "print" ? config.printPrices : config.prices)[String(size)] ?? null;
   const delivery = config.delivery[area as "tbilisi" | "regions"];
   const now = new Date().toISOString();
   const shapeName = { circle: "წრე", square: "კვადრატი", heart: "გული" }[shape] ?? shape;
   const items = [
-    { title: "String Art", variant: `${size / 10} სმ · ${shapeName} · ${pins} ლურსმანი · ${threadColor === "white" ? "თეთრი" : "შავი"} ძაფი · ჩარჩო ${frameColor}`, qty: 1, lineTotal: price },
+    kind === "print"
+      ? { title: "ბეჭდვადი String Art", variant: `${size / 10} სმ · ${shapeName} · ${pins} ქინძისთავი · ${threadColor === "white" ? "თეთრი" : "შავი"} PLA`, qty: 1, lineTotal: price }
+      : {
+          title: "String Art",
+          variant: `${size / 10} სმ · ${shapeName} · ${pins} ლურსმანი · ${threadColor === "white" ? "თეთრი" : "შავი"} ძაფი · ჩარჩო ${frameColor}`,
+          qty: 1,
+          lineTotal: price,
+        },
     { title: "მიწოდება", variant: area, qty: 1, lineTotal: delivery },
   ];
-  const details = [notes, area === "tbilisi" ? "თბილისი" : "რეგიონები", "ფაილები: ჩარჩოს STL და ხვევის ინსტრუქცია (ადმინში)"].filter(Boolean).join("\n");
+  const details = [
+    notes,
+    area === "tbilisi" ? "თბილისი" : "რეგიონები",
+    kind === "print" ? "ფაილები: მზა .gcode.3mf (P2S) და ინსტრუქცია (ადმინში)" : "ფაილები: ჩარჩოს STL და ხვევის ინსტრუქცია (ადმინში)",
+  ]
+    .filter(Boolean)
+    .join("\n");
   run(
     `INSERT INTO requests(id,created_at,updated_at,status,name,phone,address,notes,items,total,has_quote,photos,locale)
  VALUES (?,?,?,'new',?,?,?,?,?,?,?,?,?)`,
@@ -163,9 +192,11 @@ export async function POST(req: NextRequest) {
         process.execPath,
         [
           "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-          join(/* turbopackIgnore: true */ process.cwd(), "scripts", "string-art-mesh.mjs"),
+          join(/* turbopackIgnore: true */ process.cwd(), "scripts", kind === "print" ? "string-art-print.mjs" : "string-art-mesh.mjs"),
           dir,
-          JSON.stringify({ shape, size, pins, density, threadColor, reference }),
+          JSON.stringify(
+            kind === "print" ? { shape, size, pins, density, threadColor, reference } : { shape, size, pins, density, threadColor, reference },
+          ),
         ],
         { timeout: 240_000, maxBuffer: 1_000_000, env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot } },
       );
@@ -178,6 +209,7 @@ export async function POST(req: NextRequest) {
     }
     await notifyStringArt({
       reference,
+      kind,
       name,
       phone,
       address,

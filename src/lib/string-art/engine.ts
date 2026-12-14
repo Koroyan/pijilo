@@ -50,6 +50,10 @@ export type PinStyle = "printed" | "nail";
 const perimeters = new Map<Shape, number>();
 /** Length of the pin line (mm). */
 export function pinPerimeter(shape: Shape, size: number): number {
+  return pinPerimeterAt(shape, pinSpan(size));
+}
+/** Length of a pin line `span` mm across. */
+export function pinPerimeterAt(shape: Shape, span: number): number {
   if (!perimeters.has(shape)) {
     const pts = outline(shape);
     let len = 0;
@@ -60,7 +64,7 @@ export function pinPerimeter(shape: Shape, size: number): number {
     }
     perimeters.set(shape, len);
   }
-  return (perimeters.get(shape)! * pinSpan(size)) / 2;
+  return (perimeters.get(shape)! * span) / 2;
 }
 /** How the pins are made for this frame, or null when that many pins don't fit. */
 export function pinStyle(shape: Shape, size: number, n: number): PinStyle | null {
@@ -79,24 +83,64 @@ export const linesFor = (density: number, size = 400) =>
 export const pinSpan = (size: number) => size - 2 * (frame.band - frame.inset);
 /** How much darkness one thread adds to a pixel it crosses (0..1), from its real width. */
 export const weightFor = (size: number) => Math.min(1, Math.max(0.05, (frame.width / (pinSpan(size) / RES)) * 0.9));
+/**
+ * Printed String Art: the printer draws the threads itself, no thread and no winding. It prints a rim
+ * with a small pin at every point, then stretches each line through the air from pin to pin as a
+ * strand about 0.1 mm thick (a fast move with very little plastic, cooled at once, at a lower nozzle
+ * temperature), bonds it on the pin, and finally prints cover rings over the pins to lock every strand.
+ * The same technique as stringart3d.com; a standard 0.4 mm nozzle and PLA, one piece up to 25 cm on a
+ * 256 mm bed (scripts/string-art-print.mjs writes a ready Bambu Lab P2S .gcode.3mf).
+ */
+export type Kind = "thread" | "print";
+export const printSizes = [150, 200, 250];
+/**
+ * Anchor points along the rim. Physical pins stand 1.22 mm apart (each ~1.1 mm wide); with more
+ * anchors than that, neighbouring anchors share a pin, as on stringart3d.com (its 800-point setting
+ * on a 12 cm ring has ~300 pins). More anchors give the walk finer angles to choose from.
+ */
+export const printPins = [300, 500, 800];
+/** mm: rim width, pin line distance from the rim's inner edge, rim height, pin height, strand. */
+export const printFrame = { band: 5, pinIn: 1.8, ring: 2.4, pin: 0.6, strand: 0.1 };
+/** The physical pins printed for `n` anchors. */
+export const physicalPins = (shape: Shape, size: number, n: number) => Math.min(n, Math.floor(pinPerimeterAt(shape, spanOf("print", size)) / 1.22));
+/** A 25 cm square would reach the P2S's excluded front-left corner (the nozzle wiper): squares stop at 20 cm. */
+export const printFits = (shape: Shape, size: number, n: number) => printPins.includes(n) && !(shape === "square" && size > 200);
+/**
+ * Strands for density 1–5 (stringart3d.com offers 700/950/1450). Bambu Studio's preview stalls on
+ * much more than ~1500 air strands, so the file would not open: 1450 is the ceiling.
+ */
+const printSteps = [600, 800, 1000, 1200, 1450];
+/** Size of the line area (mm): across the pin line. */
+export const spanOf = (kind: Kind, size: number) => (kind === "print" ? size - 2 * (printFrame.band - printFrame.pinIn) : pinSpan(size));
+/** How much darkness one real line adds to a pixel it crosses: thread, or a printed strand. */
+export function realWeight(kind: Kind, size: number): number {
+  return kind === "print" ? Math.min(1, (printFrame.strand / (spanOf("print", size) / RES)) * 0.9) : weightFor(size);
+}
+export function budget(kind: Kind, density: number, size: number): number {
+  if (kind === "thread") return linesFor(density, size);
+  const step = printSteps[Math.min(4, Math.max(0, Math.round(density) - 1))];
+  return step;
+}
 /** Average chord length (× RES) the walk ends up using, measured per shape. */
 const chordLength: Record<Shape, number> = { circle: 0.9, square: 1, heart: 0.69 };
 /**
- * The darkness one thread is planned with, so that the walk uses about `lines` lines: the picture's
+ * The darkness one line is planned with, so that the walk uses about `lines` lines: the picture's
  * total darkness over what one line lays down (0.65: overlaps and pixels already dark enough, measured
- * on portraits). Never heavier than the real thread, never so light the piece turns black (¼).
+ * on portraits). Never heavier than the real line, never so light the piece turns black (¼).
  */
-export function planWeight(shape: Shape, size: number, lines: number, target: Uint8Array): number {
+export function planWeight(shape: Shape, real: number, lines: number, target: Uint8Array): number {
   const inside = mask(shape);
   let ink = 0;
   for (let i = 0; i < RES * RES; i++) if (inside[i]) ink += target[i] / 255;
-  const real = weightFor(size);
   return Math.min(real, Math.max(real * 0.25, ink / (0.65 * chordLength[shape] * RES * lines)));
 }
-/** The walk for a frame and density: planned weight and a line cap 30 % above the budget. */
-export function problem(o: { shape: Shape; pins: number; size: number; density: number; target: Uint8Array }): Problem {
-  const lines = linesFor(o.density, o.size);
-  return { shape: o.shape, pins: o.pins, lines: Math.round(lines * 1.3), weight: planWeight(o.shape, o.size, lines, o.target), target: o.target };
+/** The walk for a piece and density: planned weight and a line cap 30 % above the budget. */
+export function problem(o: { shape: Shape; pins: number; size: number; density: number; target: Uint8Array; kind?: Kind }): Problem {
+  const kind = o.kind ?? "thread";
+  const lines = budget(kind, o.density, o.size);
+  const weight = planWeight(o.shape, realWeight(kind, o.size), lines, o.target);
+  // Printed strands stop at the budget: Bambu Studio's preview stalls on much over ~1500 strands.
+  return { shape: o.shape, pins: o.pins, lines: kind === "print" ? lines : Math.round(lines * 1.3), weight, target: o.target };
 }
 /** Chords between pins closer than this (around the outline) add nothing but clutter at the edge. */
 export const minSkip = (n: number) => Math.max(8, Math.round(n * 0.15));

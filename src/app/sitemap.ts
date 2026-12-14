@@ -13,6 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/custom-3d", priority: 0.9, freq: "weekly" as const },
     { path: "/custom-3d/bust", priority: 0.8, freq: "weekly" as const },
     { path: "/custom-3d/string-art", priority: 0.8, freq: "weekly" as const },
+    { path: "/custom-3d/string-art-print", priority: 0.8, freq: "weekly" as const },
     { path: "/shop", priority: 0.9, freq: "weekly" as const },
     { path: "/market", priority: 0.9, freq: "daily" as const },
     { path: "/order", priority: 0.8, freq: "monthly" as const },

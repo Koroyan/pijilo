@@ -52,6 +52,19 @@ A photo becomes one continuous thread between hundreds of numbered pins on a 3D-
 - An order (`POST /api/string-art`) stores the prepared photo, then makes the frame STL(s), `instructions.txt` (pin order, in rows of 10, Georgian and English) and a preview after the response, and sends the owner's Telegram the details, the preview with the photo, and the files. Files live privately in `DATA_DIR/uploads/string-art/<SA-reference>/`; the admin request page shows and downloads them.
 - Prices: `STRING_PRICE_200`, `_300`, `_400`, `_450` (GEL, blank = quote). Tests: `npm run test:string-art` (after `npm run build`).
 
+### Printed String Art (`/custom-3d/string-art-print`)
+
+The printer draws the threads itself, the technique of stringart3d.com. The studio is the same as String Art; the result is computed with a 0.1 mm strand and a line budget of 600–1450 strands. Bambu Studio's preview stalls on much more than ~1500 air strands, so 1450 is the ceiling. Sizes are 15, 20 and 25 cm; a square stops at 20 cm, clear of the P2S's excluded front-left corner. There are 300, 500 or 800 anchor points. Physical pins stand 1.22 mm apart, so with more anchors than pins, neighbouring anchors share a pin.
+
+`scripts/string-art-print.mjs` writes `string-art.gcode.3mf`, a ready Bambu Lab P2S print file: 0.4 mm nozzle, PLA, textured PEI. The owner opens it in Bambu Studio and presses Print plate. It prints in four steps:
+
+1. A 5 mm rim of 12 concentric layers.
+2. A 0.6 mm pin at each point.
+3. Every strand at 200 °C with full fan. The nozzle bonds the strand on the pin, rises to about 5.2–5.5 mm, moves at 62 mm/s with about 0.0035 mm of filament per mm, comes down and bonds on the next pin.
+4. Three cover rings at 220 °C lock the strands.
+
+The start and end G-code are Bambu Studio's own P2S output, kept in `scripts/string-art-print/`. Only the levelling area, the times and the final lift are filled in. To refresh them, slice a plain ring of the right footprint in Bambu Studio and replace the head and tail at `; MACHINE_START_GCODE_END` and `M981 S0`. Prices: `STRING_PRINT_PRICE_150`, `_200`, `_250`.
+
 ## Custom 3D portrait studio
 
 [Detailed Claude Code task and acceptance criteria](docs/CLAUDE-CUSTOM-3D.md)

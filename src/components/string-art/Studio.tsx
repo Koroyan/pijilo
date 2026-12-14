@@ -3,10 +3,16 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent as React
 import { ArrowLeft, ArrowRight, Check, Circle, Heart, ImagePlus, LoaderCircle, LockKeyhole, RotateCcw, Square } from "lucide-react";
 import {
   RES,
+  budget,
   defaultAdjust,
   frame,
-  linesFor,
   nail,
+  printFits,
+  printFrame,
+  printPins,
+  printSizes,
+  spanOf,
+  type Kind,
   outline,
   pinCounts,
   pinStyle,
@@ -28,6 +34,7 @@ import { defaultCrop, findCrop, focusPoints, type Box, type Crop } from "./frami
 type Locale = "ka" | "en" | "ru";
 export type StringConfig = {
   prices: Record<string, number | null>;
+  printPrices: Record<string, number | null>;
   delivery: { tbilisi: number; regions: number };
 };
 const frameColors = {
@@ -82,8 +89,13 @@ function pngOf(target: Uint8Array): Promise<Blob | null> {
   return new Promise((r) => c.toBlob(r, "image/png"));
 }
 
-export function StringArtStudio({ locale, config, open }: { locale: Locale; config: StringConfig; open: boolean }) {
+export function StringArtStudio({ locale, config, open, kind = "thread" }: { locale: Locale; config: StringConfig; open: boolean; kind?: Kind }) {
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
+  // Thread String Art (a printed frame, wound by hand) or printed String Art (the lines printed).
+  const print = kind === "print";
+  const sizeList = print ? printSizes : sizes;
+  const pinList = print ? printPins : pinCounts;
+  const fits = (s: Shape, sz: number, p: number) => (print ? printFits(s, sz, p) : !!pinStyle(s, sz, p));
   const [step, setStep] = useState(0);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState<Crop>(defaultCrop);
@@ -94,9 +106,9 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
   const [plain, setPlain] = useState(false);
   const [adj, setAdj] = useState<Adjust>(defaultAdjust);
   const [shape, setShape] = useState<Shape>("circle");
-  const [size, setSize] = useState(400);
-  const [pinCount, setPins] = useState(360);
-  const [density, setDensity] = useState(3);
+  const [size, setSize] = useState(print ? 250 : 400);
+  const [pinCount, setPins] = useState(print ? 800 : 360);
+  const [density, setDensity] = useState(print ? 4 : 3);
   const [frameColor, setFrameColor] = useState<FrameColor>("white");
   const [view, setView] = useState<"photo" | "art">("photo");
   // A finished walk, kept with the frame it was computed for: while a new one runs after a change,
@@ -119,15 +131,22 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
   const metres = result && result.sequence.length > 1 ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
   // The order always matches what is on screen: only a walk for the current frame can be ordered.
   const current = !!result && result.shape === shape && result.pins === pinCount && result.size === size;
-  const price = config.prices[String(size)] ?? null;
-  const parts = size > 250 ? 4 : 1;
-  const style = pinStyle(shape, size, pinCount);
-  // A frame only takes as many pins as fit along it: keep the choice valid when shape or size change.
+  const price = (print ? config.printPrices : config.prices)[String(size)] ?? null;
+  const parts = !print && size > 250 ? 4 : 1;
+  const style = print ? null : pinStyle(shape, size, pinCount);
+  // A frame only takes as many pins as fit along it (and a printed square only up to 20 cm): keep the
+  // choice valid when shape or size change.
+  const sizeFits = (s: Shape, sz: number) => pinList.some((p) => fits(s, sz, p));
   useEffect(() => {
-    if (pinStyle(shape, size, pinCount)) return;
-    const fit = pinCounts.filter((p) => pinStyle(shape, size, p));
-    if (fit.length) setPins(fit[fit.length - 1]);
-  }, [shape, size, pinCount]);
+    if (fits(shape, size, pinCount)) return;
+    const ok = pinList.filter((p) => fits(shape, size, p));
+    if (ok.length) setPins(ok[ok.length - 1]);
+    else {
+      const room = sizeList.filter((sz) => sizeFits(shape, sz));
+      if (room.length) setSize(room[room.length - 1]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape, size, pinCount, print]);
 
   // ---- Photo ----
   function choose(file: File | undefined) {
@@ -180,8 +199,8 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
       if (framing === "searching") return;
       setRunning(true);
       setProgress(0);
-      const lines = linesFor(density, size);
-      const it = solve(problem({ shape, pins: pinCount, size, density, target: prepared }), 120);
+      const lines = budget(kind, density, size);
+      const it = solve(problem({ shape, pins: pinCount, size, density, target: prepared, kind }), 120);
       for (;;) {
         const r = it.next();
         if (runId.current !== id) return;
@@ -229,9 +248,13 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
     const S = 1100;
     c.width = c.height = S;
     const ctx = c.getContext("2d")!;
-    const half = pinSpan(size) / 2;
-    const scale = (S / 2 - 6) / (half + frame.band - frame.inset);
+    // Thread: pins on a printed band in the chosen frame colour. Printed: strands of filament between
+    // small pins on a rim of the same filament.
+    const half = (print ? spanOf("print", size) : pinSpan(size)) / 2;
+    const outside = print ? printFrame.band - printFrame.pinIn : frame.band - frame.inset;
+    const scale = (S / 2 - 6) / (half + outside);
     const toPx = ([x, y]: number[]) => [S / 2 + x * half * scale, S / 2 + y * half * scale];
+    const ink = white ? "#f1f1ec" : "#151517";
     ctx.fillStyle = white ? "#1b1d1f" : "#fbf9f5";
     ctx.fillRect(0, 0, S, S);
     const pp = pinsOf(shape, pinCount).map(toPx);
@@ -239,7 +262,7 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
     // combined path would paint all overlaps once, flattening the picture into a grey mass).
     // Browsers draw sub-pixel strokes as full 1 px hairlines, so a thread thinner than a pixel is
     // drawn 1 px wide with its real coverage as opacity — the same model the engine uses.
-    const px = frame.width * scale;
+    const px = (print ? printFrame.strand : frame.width) * scale;
     const alpha = (Math.min(1, px) * 0.92).toFixed(3);
     ctx.lineWidth = Math.max(1, px);
     ctx.lineCap = "butt";
@@ -252,15 +275,19 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
       ctx.lineTo(bx, by);
       ctx.stroke();
     }
-    // The printed band, its pins and the frame colour.
+    // The band (centred between its inner and outer edge), its pins and its colour.
+    const width = print ? printFrame.band : frame.band;
+    const centre = print ? (printFrame.band - 2 * printFrame.pinIn) / 2 : frame.band / 2 - frame.inset;
     ctx.lineJoin = "round";
-    ctx.strokeStyle = frameColors[frameColor];
-    ctx.lineWidth = frame.band * scale;
+    ctx.strokeStyle = print ? ink : frameColors[frameColor];
+    ctx.lineWidth = width * scale;
     ctx.beginPath();
-    const ring = outline(shape).map(([x, y]) => toPx([x * (1 + (frame.band / 2 - frame.inset) / half), y * (1 + (frame.band / 2 - frame.inset) / half)]));
-    ring.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
+    outline(shape)
+      .map(([x, y]) => toPx([x * (1 + centre / half), y * (1 + centre / half)]))
+      .forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
     ctx.closePath();
     ctx.stroke();
+    if (print) return;
     const metal = pinStyle(shape, size, pinCount) === "nail";
     ctx.fillStyle = metal ? "#8f9196" : frameColor === "black" ? "#6d6d70" : "rgba(60,50,35,0.55)";
     for (const [x, y] of pp) {
@@ -321,6 +348,7 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
       f.set(
         "params",
         JSON.stringify({
+          kind,
           shape,
           size,
           pins: pinCount,
@@ -348,7 +376,11 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
   }
 
   const names = [t("ფოტო", "Photo", "Фото"), t("დიზაინი", "Design", "Дизайн"), t("შეკვეთა", "Order", "Заказ")];
-  const shapeName: Record<Shape, string> = { circle: t("წრე", "Circle", "Круг"), square: t("კვადრატი", "Square", "Квадрат"), heart: t("გული", "Heart", "Сердце") };
+  const shapeName: Record<Shape, string> = {
+    circle: t("წრე", "Circle", "Круг"),
+    square: t("კვადრატი", "Square", "Квадрат"),
+    heart: t("გული", "Heart", "Сердце"),
+  };
   const shapeIcon = { circle: <Circle />, square: <Square />, heart: <Heart /> };
   const colorName: Record<FrameColor, string> = {
     ivory: t("სპილოსძვლისფერი", "Ivory", "Слоновая кость"),
@@ -376,7 +408,7 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
           <ArrowLeft size={15} />
           Personalized 3D
         </a>
-        <span>/</span> String Art
+        <span>/</span> {print ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art") : "String Art"}
       </div>
       <div className="b-shell">
         <div className="b-stage">
@@ -412,17 +444,19 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
             {img && running && (
               <div className="sa-progress" role="status">
                 <LoaderCircle className="animate-spin" size={15} />
-                {t("ძაფების გათვლა", "Laying threads", "Расчёт нитей")} · {Math.round(progress * 100)}%
+                {print ? t("ხაზების გათვლა", "Laying lines", "Расчёт линий") : t("ძაფების გათვლა", "Laying threads", "Расчёт нитей")} ·{" "}
+                {Math.round(progress * 100)}%
               </div>
             )}
           </div>
           <div className="b-caption">
-            <span className="sa-dot" style={{ background: frameColors[frameColor] }} />
+            <span className="sa-dot" style={{ background: print ? (white ? "#f1f1ec" : "#151517") : frameColors[frameColor] }} />
             <div>
-              {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {pinCount} {t("ლურსმანი", "pins", "гвоздей")}
+              {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {pinCount} {print ? t("წერტილი", "points", "точек") : t("ლურსმანი", "pins", "гвоздей")}
               {lines > 0 && (
                 <strong>
-                  {lines} {t("ხაზი", "lines", "линий")} · ≈ {metres} {t("მ ძაფი", "m of thread", "м нити")}
+                  {lines} {t("ხაზი", "lines", "линий")} ·{" "}
+                  {print ? t("დაბეჭდილი, ძაფის გარეშე", "printed, no thread", "печать, без нити") : `≈ ${metres} ${t("მ ძაფი", "m of thread", "м нити")}`}
                 </strong>
               )}
             </div>
@@ -442,9 +476,13 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
             {reference
               ? t("შეკვეთა მიღებულია", "Order received", "Заказ принят")
               : step === 0
-                ? t("შენი String Art", "Your String Art", "Ваш String Art")
+                ? print
+                  ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art")
+                  : t("შენი String Art", "Your String Art", "Ваш String Art")
                 : step === 1
-                  ? t("ჩარჩო და ძაფი", "Frame and thread", "Рамка и нить")
+                  ? print
+                    ? t("ზომა და ფერები", "Size and colours", "Размер и цвета")
+                    : t("ჩარჩო და ძაფი", "Frame and thread", "Рамка и нить")
                   : t("შეკვეთის დეტალები", "Order details", "Детали заказа")}
           </h1>
 
@@ -452,11 +490,17 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
             <div className="b-stack">
               <strong className="b-code">{reference}</strong>
               <p>
-                {t(
-                  "ნომერი შეინახე. ფასს და ვადას დაგიდასტურებთ, მერე დავბეჭდავთ ჩარჩოს და ხელით დავახვევთ ძაფს.",
-                  "Save your reference. We’ll confirm the price and timing, then print the frame and wind the thread by hand.",
-                  "Сохраните номер. Мы подтвердим цену и сроки, затем напечатаем рамку и вручную натянем нить.",
-                )}
+                {print
+                  ? t(
+                      "ნომერი შეინახე. ფასს და ვადას დაგიდასტურებთ, მერე დავბეჭდავთ.",
+                      "Save your reference. We’ll confirm the price and timing, then print it.",
+                      "Сохраните номер. Мы подтвердим цену и сроки, затем напечатаем.",
+                    )
+                  : t(
+                      "ნომერი შეინახე. ფასს და ვადას დაგიდასტურებთ, მერე დავბეჭდავთ ჩარჩოს და ხელით დავახვევთ ძაფს.",
+                      "Save your reference. We’ll confirm the price and timing, then print the frame and wind the thread by hand.",
+                      "Сохраните номер. Мы подтвердим цену и сроки, затем напечатаем рамку и вручную натянем нить.",
+                    )}
               </p>
               <button type="button" className="b-main" onClick={() => location.reload()}>
                 {t("ახალი String Art", "New String Art", "Новый String Art")}
@@ -466,11 +510,17 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
           ) : step === 0 ? (
             <div className="b-stack">
               <p>
-                {t(
-                  "ფოტოდან ვითვლით ერთ უწყვეტ ძაფს ასობით ლურსმანს შორის. ჩარჩოს 3D პრინტერზე ვბეჭდავთ, ძაფს ხელით ვახვევთ.",
-                  "We turn your photo into one continuous thread between hundreds of pins. The frame is 3D printed; the thread is wound by hand.",
-                  "Мы превращаем фото в одну непрерывную нить между сотнями гвоздей. Рамку печатаем на 3D-принтере, нить натягиваем вручную.",
-                )}
+                {print
+                  ? t(
+                      "ფოტოდან ვითვლით ათასობით ხაზს, 3D პრინტერი კი თითოეულს წვრილ ძაფად ჭიმავს ჰაერში, ქინძისთავიდან ქინძისთავამდე. ერთი ნაწილი, 25 სმ-მდე, ძაფის დახვევის გარეშე.",
+                      "We turn your photo into thousands of lines, and the 3D printer stretches each one as a fine strand through the air from pin to pin. One piece, up to 25 cm, no winding.",
+                      "Мы превращаем фото в тысячи линий, а 3D-принтер натягивает каждую тонкой нитью по воздуху от штифта к штифту. Одна деталь до 25 см, без намотки.",
+                    )
+                  : t(
+                      "ფოტოდან ვითვლით ერთ უწყვეტ ძაფს ასობით ლურსმანს შორის. ჩარჩოს 3D პრინტერზე ვბეჭდავთ, ძაფს ხელით ვახვევთ.",
+                      "We turn your photo into one continuous thread between hundreds of pins. The frame is 3D printed; the thread is wound by hand.",
+                      "Мы превращаем фото в одну непрерывную нить между сотнями гвоздей. Рамку печатаем на 3D-принтере, нить натягиваем вручную.",
+                    )}
               </p>
               <label className="b-drop-file">
                 <ImagePlus size={20} />
@@ -518,8 +568,24 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
                     (v) => v.toFixed(2) + "×",
                   )}
                   {slider(t("სიკაშკაშე", "Brightness", "Яркость"), adj.brightness, -0.3, 0.3, 0.02, (v) => setAdj((a) => ({ ...a, brightness: v })), pct)}
-                  {slider(t("კონტრასტი", "Contrast", "Контраст"), adj.contrast, 0.6, 2, 0.05, (v) => setAdj((a) => ({ ...a, contrast: v })), (v) => v.toFixed(2))}
-                  {slider(t("დეტალები", "Detail", "Детали"), adj.detail, 0, 1, 0.05, (v) => setAdj((a) => ({ ...a, detail: v })), (v) => Math.round(v * 100) + "%")}
+                  {slider(
+                    t("კონტრასტი", "Contrast", "Контраст"),
+                    adj.contrast,
+                    0.6,
+                    2,
+                    0.05,
+                    (v) => setAdj((a) => ({ ...a, contrast: v })),
+                    (v) => v.toFixed(2),
+                  )}
+                  {slider(
+                    t("დეტალები", "Detail", "Детали"),
+                    adj.detail,
+                    0,
+                    1,
+                    0.05,
+                    (v) => setAdj((a) => ({ ...a, detail: v })),
+                    (v) => Math.round(v * 100) + "%",
+                  )}
                   {slider(
                     t("ფოკუსი სახეზე", "Focus on the face", "Фокус на лице"),
                     adj.focus,
@@ -553,7 +619,11 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
               </button>
               <small className="b-private">
                 <LockKeyhole size={14} />
-                {t("ფოტო შენს ბრაუზერში მუშავდება და მხოლოდ შეკვეთისას იგზავნება", "Your photo is processed in your browser and sent only with an order", "Фото обрабатывается в браузере и отправляется только с заказом")}
+                {t(
+                  "ფოტო შენს ბრაუზერში მუშავდება და მხოლოდ შეკვეთისას იგზავნება",
+                  "Your photo is processed in your browser and sent only with an order",
+                  "Фото обрабатывается в браузере и отправляется только с заказом",
+                )}
               </small>
             </div>
           ) : step === 1 ? (
@@ -571,11 +641,21 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
               </fieldset>
               <fieldset>
                 <legend>
-                  {t("ზომა", "Size", "Размер")} <small>· {t("პორტრეტისთვის საუკეთესოა 40–45 სმ", "40–45 cm is best for portraits", "Для портрета лучше 40–45 см")}</small>
+                  {t("ზომა", "Size", "Размер")}{" "}
+                  <small>
+                    ·{" "}
+                    {print
+                      ? t(
+                          "ერთ ნაწილად იბეჭდება; 25 სმ-ზე დეტალი საუკეთესოა",
+                          "printed in one piece; 25 cm shows the most detail",
+                          "печать одной деталью; на 25 см больше всего деталей",
+                        )
+                      : t("პორტრეტისთვის საუკეთესოა 40–45 სმ", "40–45 cm is best for portraits", "Для портрета лучше 40–45 см")}
+                  </small>
                 </legend>
                 <div className="b-choice">
-                  {sizes.map((s) => (
-                    <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(s)}>
+                  {sizeList.map((s) => (
+                    <button key={s} type="button" aria-pressed={size === s} disabled={!sizeFits(shape, s)} onClick={() => setSize(s)}>
                       {s / 10} {t("სმ", "cm", "см")}
                     </button>
                   ))}
@@ -583,75 +663,111 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
               </fieldset>
               <fieldset>
                 <legend>
-                  {t("ლურსმნები", "Pins", "Гвозди")} <small>· {t("მეტი ლურსმანი, მეტი დეტალი", "more pins, finer detail", "больше гвоздей — больше деталей")}</small>
+                  {print ? t("ქინძისთავები", "Pins", "Штифты") : t("ლურსმნები", "Pins", "Гвозди")}{" "}
+                  <small>
+                    ·{" "}
+                    {print
+                      ? t("მეტი ქინძისთავი, მეტი დეტალი", "more pins, finer detail", "больше штифтов — больше деталей")
+                      : t("მეტი ლურსმანი, მეტი დეტალი", "more pins, finer detail", "больше гвоздей — больше деталей")}
+                  </small>
                 </legend>
                 <div className="b-choice sa-pins">
-                  {pinCounts.map((p) => (
-                    <button key={p} type="button" aria-pressed={pinCount === p} disabled={!pinStyle(shape, size, p)} onClick={() => setPins(p)}>
+                  {pinList.map((p) => (
+                    <button key={p} type="button" aria-pressed={pinCount === p} disabled={!fits(shape, size, p)} onClick={() => setPins(p)}>
                       {p}
                     </button>
                   ))}
                 </div>
                 <small>
-                  {style === "nail"
+                  {print
                     ? t(
-                        `ლითონის ლურსმნები ${nail.d} მმ, ჩარჩოს ხვრელებში: ასე მეტი ლურსმანი ეტევა და დეტალი უკეთესია.`,
-                        `Metal ${nail.d} mm nails set into the frame: more pins fit, for finer detail.`,
-                        `Металлические гвозди ${nail.d} мм в отверстиях рамки: помещается больше гвоздей, больше деталей.`,
+                        "პრინტერი თვითონ ჭიმავს ~0.1 მმ ძაფს ქინძისთავიდან ქინძისთავამდე: ძაფი და ლურსმანი არ გჭირდება, ყველაფერი ერთად იბეჭდება.",
+                        "The printer stretches each ~0.1 mm strand from pin to pin itself: no thread, no nails, all in one print.",
+                        "Принтер сам натягивает нить ~0,1 мм от штифта к штифту: без нитей и гвоздей, всё за одну печать.",
                       )
-                    : t("ლურსმნები ჩარჩოსთან ერთად იბეჭდება.", "The pins are printed with the frame.", "Гвозди печатаются вместе с рамкой.")}
+                    : style === "nail"
+                      ? t(
+                          `ლითონის ლურსმნები ${nail.d} მმ, ჩარჩოს ხვრელებში: ასე მეტი ლურსმანი ეტევა და დეტალი უკეთესია.`,
+                          `Metal ${nail.d} mm nails set into the frame: more pins fit, for finer detail.`,
+                          `Металлические гвозди ${nail.d} мм в отверстиях рамки: помещается больше гвоздей, больше деталей.`,
+                        )
+                      : t("ლურსმნები ჩარჩოსთან ერთად იბეჭდება.", "The pins are printed with the frame.", "Гвозди печатаются вместе с рамкой.")}
                 </small>
               </fieldset>
-              {slider(t("სიმკვრივე", "Density", "Плотность"), density, 1, 5, 1, setDensity, (v) => `${v}/5 · ≈ ${linesFor(v, size)} ${t("ხაზი", "lines", "линий")}`)}
-              <fieldset>
-                <legend>{t("ძაფი", "Thread", "Нить")}</legend>
-                <div className="b-choice">
-                  <button type="button" aria-pressed={!white} onClick={() => setAdj((a) => ({ ...a, invert: false }))}>
-                    <span className="sa-dot" style={{ background: "#151517" }} />
-                    {t("შავი · ღია კედელზე", "Black · light wall", "Чёрная · светлая стена")}
-                  </button>
-                  <button type="button" aria-pressed={white} onClick={() => setAdj((a) => ({ ...a, invert: true }))}>
-                    <span className="sa-dot" style={{ background: "#f4f4f0", boxShadow: "inset 0 0 0 1px #0003" }} />
-                    {t("თეთრი · მუქ კედელზე", "White · dark wall", "Белая · тёмная стена")}
-                  </button>
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>
-                  {t("ჩარჩოს ფერი", "Frame color", "Цвет рамки")} <small>· {colorName[frameColor]}</small>
-                </legend>
-                <div className="b-colors">
-                  {(Object.keys(frameColors) as FrameColor[]).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      title={colorName[k]}
-                      aria-label={colorName[k]}
-                      aria-pressed={frameColor === k}
-                      style={{ backgroundColor: frameColors[k] }}
-                      onClick={() => setFrameColor(k)}
-                    >
-                      {frameColor === k && <Check size={17} color={k === "black" || k === "wood" ? "white" : "#183837"} />}
+              {slider(
+                t("სიმკვრივე", "Density", "Плотность"),
+                density,
+                1,
+                5,
+                1,
+                setDensity,
+                (v) => `${v}/5 · ≈ ${budget(kind, v, size)} ${t("ხაზი", "lines", "линий")}`,
+              )}
+              <>
+                <fieldset>
+                  <legend>{print ? t("ფილამენტის ფერი", "Filament colour", "Цвет филамента") : t("ძაფი", "Thread", "Нить")}</legend>
+                  <div className="b-choice">
+                    <button type="button" aria-pressed={!white} onClick={() => setAdj((a) => ({ ...a, invert: false }))}>
+                      <span className="sa-dot" style={{ background: "#151517" }} />
+                      {t("შავი · ღია კედელზე", "Black · light wall", "Чёрная · светлая стена")}
                     </button>
-                  ))}
-                </div>
-              </fieldset>
+                    <button type="button" aria-pressed={white} onClick={() => setAdj((a) => ({ ...a, invert: true }))}>
+                      <span className="sa-dot" style={{ background: "#f4f4f0", boxShadow: "inset 0 0 0 1px #0003" }} />
+                      {t("თეთრი · მუქ კედელზე", "White · dark wall", "Белая · тёмная стена")}
+                    </button>
+                  </div>
+                </fieldset>
+                {!print && (
+                  <fieldset>
+                    <legend>
+                      {t("ჩარჩოს ფერი", "Frame color", "Цвет рамки")} <small>· {colorName[frameColor]}</small>
+                    </legend>
+                    <div className="b-colors">
+                      {(Object.keys(frameColors) as FrameColor[]).map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          title={colorName[k]}
+                          aria-label={colorName[k]}
+                          aria-pressed={frameColor === k}
+                          style={{ backgroundColor: frameColors[k] }}
+                          onClick={() => setFrameColor(k)}
+                        >
+                          {frameColor === k && <Check size={17} color={k === "black" || k === "wood" ? "white" : "#183837"} />}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+              </>
               <div className="sa-facts">
                 <div>
                   <strong>{running ? "…" : lines}</strong>
                   {t("ხაზი", "lines", "линий")}
                 </div>
+                {print ? (
+                  <div>
+                    <strong>{size / 10}</strong>
+                    {t("სმ, ერთი ნაწილი", "cm, one piece", "см, одна деталь")}
+                  </div>
+                ) : (
+                  <div>
+                    <strong>{running ? "…" : "≈ " + metres}</strong>
+                    {t("მ ძაფი", "m thread", "м нити")}
+                  </div>
+                )}
                 <div>
-                  <strong>{running ? "…" : "≈ " + metres}</strong>
-                  {t("მ ძაფი", "m thread", "м нити")}
-                </div>
-                <div>
-                  <strong>{parts}</strong>
-                  {parts > 1 ? t("ნაწილად ბეჭდვა", "printed parts", "части рамки") : t("ერთიანი ჩარჩო", "one-piece frame", "цельная рамка")}
+                  <strong>{print ? "0" : parts}</strong>
+                  {print
+                    ? t("ძაფი და ლურსმანი", "thread or nails", "нитей и гвоздей")
+                    : parts > 1
+                      ? t("ნაწილად ბეჭდვა", "printed parts", "части рамки")
+                      : t("ერთიანი ჩარჩო", "one-piece frame", "цельная рамка")}
                 </div>
               </div>
               <div className="b-line">
-                String Art · {size / 10} {t("სმ", "cm", "см")} <strong>{price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : price + " ₾"}</strong>
+                {print ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art") : "String Art"} · {size / 10} {t("სმ", "cm", "см")}{" "}
+                <strong>{price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : price + " ₾"}</strong>
               </div>
               <div className="b-buttons">
                 <button type="button" aria-label={names[0]} onClick={() => setStep(0)}>
@@ -719,7 +835,9 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
                   "Подтверждаю детали. Студия согласует цену и сроки. Сейчас оплата не взимается.",
                 )}
               </label>
-              {!open && <p className="b-note">{t("სტუდია ჯერ არ იღებს შეკვეთებს.", "The studio is not accepting orders yet.", "Студия пока не принимает заказы.")}</p>}
+              {!open && (
+                <p className="b-note">{t("სტუდია ჯერ არ იღებს შეკვეთებს.", "The studio is not accepting orders yet.", "Студия пока не принимает заказы.")}</p>
+              )}
               <div className="b-buttons">
                 <button type="button" aria-label={names[1]} onClick={() => setStep(1)}>
                   <ArrowLeft />

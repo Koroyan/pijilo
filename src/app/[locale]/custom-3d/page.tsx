@@ -54,6 +54,17 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
       ),
     },
     {
+      href: `/${locale}/custom-3d/string-art-print`,
+      img: "/string-art/print-sample.webp",
+      badge: t("ნიმუში", "Example", "Пример"),
+      title: t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art"),
+      text: t(
+        "შენი ფოტო ათასობით წვრილ ძაფად, რომლებსაც 3D პრინტერი თვითონ ჭიმავს ქინძისთავებს შორის. ერთი ნაწილი, 25 სმ-მდე.",
+        "Your photo in thousands of fine strands that the 3D printer stretches between pins itself. One piece, up to 25 cm.",
+        "Ваше фото тысячами тонких нитей, которые 3D-принтер сам натягивает между штифтами. Одна деталь до 25 см.",
+      ),
+    },
+    {
       href: `/${locale}/order`,
       img: "/samples/model.webp",
       badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
