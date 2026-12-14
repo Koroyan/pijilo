@@ -22,7 +22,7 @@ import {
   type Shape,
 } from "@/lib/string-art/engine";
 import { folder, isReference, stringConfig } from "@/lib/string-art/server";
-import { drainStringArt, enqueue } from "@/lib/string-art/jobs";
+import { drainStringArt, enqueue, reprint } from "@/lib/string-art/jobs";
 
 export const runtime = "nodejs";
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff" };
@@ -49,13 +49,14 @@ export async function GET(req: NextRequest) {
     file = req.nextUrl.searchParams.get("file") ?? "";
   if (!(await isAdmin()) || !isReference(ref) || !Object.hasOwn(served, file)) return fail("missing", 404);
   try {
-    const bytes = await readFile(join(folder(ref), file));
+    const update = file === "string-art.gcode.3mf" && req.nextUrl.searchParams.get("finish") === "bottom";
+    const bytes = update ? await reprint(ref) : await readFile(join(folder(ref), file));
     const download = !file.endsWith(".png") && !file.endsWith(".jpg");
     return new Response(new Uint8Array(bytes), {
       headers: {
         ...privateHeaders,
         "Content-Type": served[file],
-        ...(download ? { "Content-Disposition": `attachment; filename="PIJILO-${ref}-${file}"` } : {}),
+        ...(download ? { "Content-Disposition": `attachment; filename="PIJILO-${ref}-${update ? "bottom-" : ""}${file}"` } : {}),
       },
     });
   } catch {

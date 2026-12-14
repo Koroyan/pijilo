@@ -5,6 +5,7 @@ import { CHANNEL_LABEL, fmtDay, gel, num, ORDER_STATUS_LABEL, ORDER_STATUS_TONE,
 import { adminCatalog, purchaseList } from "@/lib/server/products";
 import { listRequests, requestCounts } from "@/lib/server/requests";
 import { dailySeries, orderCounts, recentOrders, startOfDayIso, summary, topProducts } from "@/lib/server/sales";
+import { imageUsageToday } from "@/lib/server/image-model";
 import { getSettings } from "@/lib/server/settings";
 import { LaunchChecklist } from "@/components/admin/LaunchChecklist";
 import { Badge, BarChart, Card, Empty, PageHeader, Stat } from "@/components/admin/ui";
@@ -12,6 +13,7 @@ import { Badge, BarChart, Card, Empty, PageHeader, Stat } from "@/components/adm
 export const metadata: Metadata = { title: "მთავარი" };
 
 export default async function Dashboard() {
+  const usage = imageUsageToday();
   const today = summary(startOfDayIso(0));
   const week = summary(startOfDayIso(6));
   const month = summary(startOfDayIso(29));
@@ -122,6 +124,26 @@ export default async function Dashboard() {
         />
         <Stat label="მოგება · 30 დღე" value={gel(month.profit)} hint={`საშუალო ჩეკი ${gel(month.aov)}`} />
       </div>
+
+      {usage.length > 0 && (
+        <div className="mt-3">
+          <Card title="OpenAI · დღეს">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {usage.map(({ product, edits, measured, micros }) => (
+                <div key={product} className="rounded-xl bg-canvas p-3">
+                  <div className="text-sm font-semibold text-ink">{{ pijilo: "პიჭილო", pop: "PIJILO Pop", bust: "ბიუსტი" }[product]}</div>
+                  <div className="nums my-1 text-lg font-bold text-ink">{measured ? "≈ $" + (micros / 1e6).toFixed(3) : "—"}</div>
+                  <div className="text-xs text-muted">სურათები · {edits} · ფასი დათვლილია {measured}/{edits}</div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-muted">
+              თბილისის დროით. შეფასება ეფუძნება OpenAI-ს მიერ დაბრუნებულ ტოკენებს და Sunburst-ის სტანდარტულ ტარიფს.
+              ქეშის ფასდაკლება და Tripo-ს ხარჯი გამორიცხულია. ბიუსტის თითო ხედი ცალკე ითვლება.
+            </p>
+          </Card>
+        </div>
+      )}
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
         <Card

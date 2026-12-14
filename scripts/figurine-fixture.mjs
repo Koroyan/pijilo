@@ -17,7 +17,14 @@ globalThis.fetch = async (input, init) => {
   assert.equal(req.method, "POST");
   assert.equal(req.headers.get("authorization"), "Bearer fixture-key");
   const f = await req.formData();
-  for (const [k, v] of Object.entries({ model: "gpt-image-2", quality: "high", size: "2048x2048", n: "1", output_format: "png" }))
+  for (const [k, v] of Object.entries({
+    model: "gpt-image-2.6-sunburst",
+    quality: "high",
+    complexity: "high",
+    size: "2048x2048",
+    n: "1",
+    output_format: "png",
+  }))
     assert.equal(f.get(k), v);
   const prompt = f.get("prompt");
   for (const snippet of [
@@ -48,5 +55,8 @@ globalThis.fetch = async (input, init) => {
     simulate = false;
     return Response.json({ error: "test" }, { status: 500 });
   }
-  return Response.json({ data: [{ b64_json: png.toString("base64") }] });
+  return Response.json({
+    data: [{ b64_json: png.toString("base64") }],
+    usage: cm === 20 ? undefined : { input_tokens_details: { text_tokens: 100, image_tokens: 2000 }, output_tokens: 4000 },
+  });
 };

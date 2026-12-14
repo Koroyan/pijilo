@@ -8,6 +8,8 @@ type Props = {
   settings: Settings;
   locale: Design["locale"];
   locked: boolean;
+  sizePicker: React.ReactNode;
+  sizeLabel: string;
   count: 1 | 2;
   choose: (count: 1 | 2) => void;
   manual: boolean;
@@ -64,7 +66,7 @@ function Slot({
     </div>
   );
 }
-export function DesignForm({ t, settings, locale, locked, count, choose, manual, alert, submit }: Props) {
+export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel, count, choose, manual, alert, submit }: Props) {
   const [uploads, setUploads] = useState<Partial<Record<Angle, Upload>>>({});
   const [comment, setComment] = useState("");
   const [consent, setConsent] = useState(false);
@@ -140,9 +142,9 @@ export function DesignForm({ t, settings, locale, locked, count, choose, manual,
                 "Загрузите фото и опишите желаемую фигурку.",
               )
             : t(
-                "შეადარე სამი ზომა. თითოეულ სურათზე შენს ფიგურას წინიდან, უკნიდან და ორივე გვერდიდან ნახავ.",
-                "Compare three sizes. Each image shows your figure from the front, back and both sides.",
-                "Сравните три размера. На каждом изображении фигурка спереди, сзади и с обоих боков.",
+                "აირჩიე ზომა და ატვირთე ფოტო. ერთ სურათზე შენს პიჭილოს წინიდან, უკნიდან და ორივე გვერდიდან ნახავ.",
+                "Choose a size and upload a photo. See the front, back and both sides of your figure in one image.",
+                "Выберите размер и загрузите фото. На одном изображении вы увидите фигурку спереди, сзади и с обоих боков.",
               )}
         </p>
       </div>
@@ -158,6 +160,10 @@ export function DesignForm({ t, settings, locale, locked, count, choose, manual,
             {t("წყვილი", "Couple", "Пара")}
           </button>
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t("ფიგურის სიმაღლე", "Figure height", "Высота фигурки")}</legend>
+        {sizePicker}
       </fieldset>
       <fieldset>
         <legend>{t("ატვირთე ფოტოები", "Upload photos", "Загрузите фото")}</legend>
@@ -224,9 +230,9 @@ export function DesignForm({ t, settings, locale, locked, count, choose, manual,
                   "У меня есть разрешение на использование фото.",
                 )
               : t(
-                  "ფოტოების გამოყენების ნებართვა მაქვს და ვეთანხმები ფოტოების, კომენტარისა და პირველი ესკიზის OpenAI-სთვის გადაცემას სამი სურათის შესაქმნელად.",
-                  "I have permission to use the photos and agree to send them, my comment and the first design to OpenAI to create three images.",
-                  "У меня есть разрешение на использование фото. Согласен передать их, комментарий и первый эскиз в OpenAI для создания трёх изображений.",
+                  "ფოტოების გამოყენების ნებართვა მაქვს. ვეთანხმები ფოტოების და კომენტარის OpenAI-სთვის გადაცემას არჩეული ზომის ესკიზის შესაქმნელად.",
+                  "I have permission to use these photos and agree to send them and my comment to OpenAI for a preview of the selected size.",
+                  "У меня есть разрешение на использование фото. Я соглашаюсь передать их и комментарий в OpenAI для создания эскиза выбранного размера.",
                 )}{" "}
             <a href={"/" + locale + "/info/privacy"} target="_blank" rel="noreferrer">
               {t("კონფიდენციალურობა", "Privacy", "Конфиденциальность")}
@@ -237,9 +243,8 @@ export function DesignForm({ t, settings, locale, locked, count, choose, manual,
       {alert}
       {settings.open && (
         <button type="submit" className="b-main" disabled={locked || !uploads.front || !consent || bad}>
-          {manual
-            ? t("შეკვეთაზე გადასვლა", "Continue to order", "Перейти к заказу")
-            : t("შექმენი 3 ესკიზი", "Create 3 previews", "Создать 3 эскиза")}
+          {manual ? t("შეკვეთაზე გადასვლა", "Continue to order", "Перейти к заказу") : t("შექმენი ესკიზი", "Create preview", "Создать эскиз")} ·{" "}
+          {sizeLabel}
           <Sparkles />
         </button>
       )}

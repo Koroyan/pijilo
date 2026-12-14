@@ -10,6 +10,7 @@ import { folder } from "@/lib/string-art/server";
 import { Card } from "./ui";
 
 type Summary = {
+  printRotation?: number;
   lines: number;
   metres: number;
   style?: "printed" | "nail";
@@ -98,6 +99,19 @@ export async function StringArtFiles({ reference }: { reference: string }) {
                 ინსტრუქცია (.txt)
               </a>
             </div>
+            {print && (
+              <div className="rounded-lg bg-canvas p-3">
+                {summary.printRotation !== 180 && (
+                  <a className="a-btn-ghost mb-2" href={url("string-art.gcode.3mf") + "&finish=bottom"} download>
+                    <Download size={15} /> ახალი ვერსია · ნაკერი ქვემოთ
+                  </a>
+                )}
+                <p>
+                  {summary.printRotation === 180 ? "საბეჭდი მოდელი" : "ახალი ვერსია"} ფირფიტაზე განზრახ 180°-ითაა მობრუნებული. მოხსნის შემდეგ
+                  სურათი გაასწორე. ნაკერი ქვედა ცენტრში იქნება.
+                </p>
+              </div>
+            )}
             {print ? (
               <p className="rounded-lg bg-sun/15 p-3">
                 ფაილი მომზადებულია Bambu Lab P2S-ისთვის (0.4 მმ საქშენი, PLA, Textured PEI). ბეჭდვამდე Bambu Studio-ში გადაამოწმე პრინტერის

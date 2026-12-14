@@ -6,7 +6,7 @@ import type { StringOrder } from "../string-art/notify";
 import { site } from "@/config/site";
 
 type Payload =
-  | { kind: "pop" | "pijilo" }
+  | { kind: "pop" | "pijilo" | "lithophane" }
   | { kind: "regular"; text: string }
   | { kind: "bust"; area: "regions" | "tbilisi"; notes: string }
   | Omit<StringOrder, "reference" | "name" | "phone" | "address">;

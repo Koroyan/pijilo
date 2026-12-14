@@ -39,9 +39,9 @@ const env = {
   NEXT_PUBLIC_SITE_URL: origin,
   PIJILO_TEST_FIGURINE: "yes",
   OPENAI_API_KEY: "fixture-key",
-  PIJILO_IMAGE_MODEL: "gpt-image-2",
+  PIJILO_IMAGE_MODEL: "",
   PIJILO_IMAGE_SIZE: "2048",
-  PIJILO_DAILY_SHEETS: "7",
+  PIJILO_DAILY_SHEETS: "5",
   PIJILO_AI_ENABLED: "true",
   POP_AI_ENABLED: "false",
   BUST_AI_ENABLED: "false",
@@ -85,7 +85,7 @@ async function post(action, values, code = 200, ip = "1") {
   return result.error ?? result.job;
 }
 const photo = new Blob([readFileSync("public/samples/photo.webp")], { type: "image/webp" });
-const opts = { front: photo, locale: "ka", count: 1, consent: "yes", comment: "ლურჯი პერანგი <blue>" };
+const opts = { cm: 15, front: photo, locale: "ka", count: 1, consent: "yes", comment: "ლურჯი პერანგი <blue>" };
 const contact = {
   cm: 25,
   name: "QA",
@@ -105,7 +105,7 @@ const calls = () =>
 const done = () =>
   until(async () => {
     const j = await get();
-    return j?.sheets.length === 3 && j.sheets.every((s) => ["ready", "failed"].includes(s.state)) && j;
+    return j?.sheets.length > 0 && j.sheets.every((s) => ["ready", "failed"].includes(s.state)) && j;
   });
 try {
   await until(() =>
@@ -121,15 +121,41 @@ try {
   assert.equal(await post("start", { ...opts, front: new Blob(["not photo"]) }, 400), "photo");
   assert.equal(await post("start", { ...opts, consent: "no" }, 400), "fields");
   assert.equal(await post("start", { ...opts, comment: "x".repeat(501) }, 400), "fields");
+  for (const cm of [undefined, 13, 20.5]) assert.equal(await post("start", { ...opts, cm }, 400, "9"), "fields");
   assert.ok(!existsSync(join(data, "calls.log")));
   console.log("PASS required front, duplicate/invalid slot, consent and comment limit");
   const spec = { ...opts, back: photo, left: photo, right: photo };
   const [a, b] = await Promise.all([post("start", spec), post("start", spec)]);
   assert.equal(a.id, b.id);
-  assert.equal(a.sheets.length, 3);
+  assert.equal(a.sheets.length, 1);
   const id = a.id;
   await post("order", { id, ...contact }, 409);
+  const first = await done();
+  assert.equal(first.spec.initialCm, 15);
+  assert.deepEqual(
+    first.sheets.map((s) => s.cm),
+    [15],
+  );
+  assert.equal((await get()).sheets.length, 1);
+  await post("order", { id, ...contact }, 409);
+  await post("order", { id, ...contact, manual: "yes" }, 409);
+  await post("generate", { id, cm: 25 }, 400, "4");
+  await post("generate", { id, cm: 16, consent: "yes" }, 400, "4");
+  assert.equal(calls().length, 1);
+  const add = (cm) => post("generate", { id, cm, consent: "yes" }, 200, "4");
+  await Promise.all([add(25), add(25)]);
+  assert.equal((await done()).sheets.length, 2);
+  await add(15);
+  await add(25);
+  assert.equal(calls().length, 2);
+  await add(20);
   const job = await done();
+  assert.equal(db.prepare("SELECT sum(n) n FROM figurine_usage").get().n, 3);
+  const cost = db.prepare("SELECT * FROM image_usage WHERE product='pijilo'").get();
+  assert.equal(cost.edits, 3);
+  assert.equal(cost.measured, 2);
+  assert.equal(cost.micros, 2 * (5 * 100 + 8 * 2000 + 30 * 4000));
+  console.log("PASS one initial edit, explicit size requests, no duplicate edits, accounting with missing usage");
   assert.ok(job.sheets.every((s) => s.state === "ready"));
   assert.deepEqual(
     job.sheets.map((s) => s.cm),
@@ -137,11 +163,12 @@ try {
   );
   assert.deepEqual(
     calls().map((c) => c.cm),
-    [20, 15, 25],
+    [15, 25, 20],
   );
   const slots = ["front.jpg", "back.jpg", "left.jpg", "right.jpg"];
   for (const c of calls()) {
-    assert.deepEqual(c.photos, c.cm === 20 ? slots : [...slots, "PIJILO-20cm.png"]);
+    assert.deepEqual(c.photos, c.cm === 15 ? slots : [...slots, "PIJILO-15cm.png"]);
+    if (c.cm !== 15) assert.match(c.prompt, /completed 15 cm sheet/);
     assert.ok(c.prompt.includes(opts.comment));
     assert.match(c.prompt, /ONE person/);
     const path = url + "?id=" + id + "&file=PIJILO-" + c.cm + "cm.png";
@@ -181,8 +208,10 @@ try {
   const other = await post("start", { ...opts, count: 2, comment: "FAIL_ONE" }, 200, "2");
   const partial = await done();
   assert.equal(partial.sheets[0].state, "failed");
-  assert.equal(partial.sheets[1].state, "ready");
-  assert.equal(partial.sheets[2].state, "ready");
+  assert.equal(partial.sheets.length, 1);
+  await post("order", { ...contact, id: other.id, cm: 20, manual: "yes" }, 409);
+  await post("generate", { id: other.id, cm: 15, consent: "yes" }, 200, "2");
+  assert.equal(calls().length, 4);
   assert.match(calls()[3].prompt, /TWO distinct people TOGETHER/);
   assert.deepEqual(calls()[3].photos, ["front.jpg"]);
   await post("order", { ...contact, id: other.id, cm: 15 }, 409);
@@ -193,8 +222,9 @@ try {
     calls()
       .slice(3)
       .map((c) => c.cm),
-    [20, 15, 25, 15],
+    [15, 15],
   );
+  assert.equal(await post("generate", { id: other.id, cm: 20, consent: "yes" }, 429, "2"), "budget");
   const pair = await post("order", { ...contact, id: other.id, cm: 15 });
   assert.equal(row(pair.reference).has_quote, 1);
   assert.equal(row(pair.reference).total, null);
@@ -204,9 +234,10 @@ try {
   assert.equal(await post("start", opts, 429, "3"), "budget");
   const manual = await post("start", { ...opts, manual: "yes" }, 200, "3");
   assert.equal(manual.sheets.length, 0);
+  await post("generate", { id: manual.id, cm: 15, consent: "yes" }, 409, "3");
   await post("reset", { id: manual.id });
   assert.equal(existsSync(join(data, "uploads", "pijilo", manual.id)), false);
-  assert.equal(calls().length, 7);
+  assert.equal(calls().length, 5);
   console.log("PASS front-only, couple on one base, partial failure, selective retry, budget and deletion");
 } finally {
   db?.close();

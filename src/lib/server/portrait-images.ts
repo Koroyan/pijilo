@@ -2,6 +2,7 @@ import "server-only";
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { imageEdit, recordImageUsage, type ImageProduct } from "./image-model";
 
 export const maxPhoto = 12 * 1024 * 1024;
 export async function normalizePhoto(file: FormDataEntryValue) {
@@ -28,20 +29,14 @@ export class ImageFailure extends Error {
 }
 
 // One explicit edit per output. No automatic replay after a timeout or an uncertain response.
-export async function editPortrait(dir: string, inputs: string[], target: string, prompt: string, model: string, side: number) {
+export async function editPortrait(dir: string, inputs: string[], target: string, prompt: string, product: ImageProduct, side: number) {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new ImageFailure("disabled");
-  const body = new FormData();
+  const body = imageEdit(product, prompt, side);
   for (const file of inputs) {
     const bytes = await readFile(join(dir, file));
     body.append("image[]", new Blob([new Uint8Array(bytes)], { type: file.endsWith(".png") ? "image/png" : "image/jpeg" }), file);
   }
-  body.set("model", model);
-  body.set("prompt", prompt);
-  body.set("quality", "high");
-  body.set("size", side + "x" + side);
-  body.set("output_format", "png");
-  body.set("n", "1");
   const res = await fetch("https://api.openai.com/v1/images/edits", {
     method: "POST",
     headers: { Authorization: "Bearer " + key },
@@ -52,7 +47,9 @@ export async function editPortrait(dir: string, inputs: string[], target: string
   });
   if (!res.ok)
     throw new ImageFailure(res.status === 429 ? "busy" : res.status === 400 ? "rejected" : [401, 403].includes(res.status) ? "auth" : "image");
-  const b64 = (await res.json()).data?.[0]?.b64_json;
+  const response = await res.json();
+  recordImageUsage(product, body, response.usage);
+  const b64 = response.data?.[0]?.b64_json;
   if (typeof b64 !== "string" || b64.length > 32_000_000) throw new ImageFailure("image");
   const output = sharp(Buffer.from(b64, "base64"), { limitInputPixels: 8_000_000 });
   const info = await output.metadata();

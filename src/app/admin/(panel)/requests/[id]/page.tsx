@@ -65,6 +65,17 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
 
           {r.id.startsWith("3D-") && <BustFiles reference={r.id} />}
           {r.id.startsWith("SA-") && <StringArtFiles reference={r.id} />}
+          {r.id.startsWith("LT-") && (
+            <Card title="ლითოფანი · საბეჭდი ფაილი">
+              <a className="a-btn-primary" href={"/api/lithophane?ref=" + r.id} download>
+                <Download className="size-4" /> STL-ის ჩამოტვირთვა
+              </a>
+              <p className="mt-3 text-sm text-muted">
+                მოდელი მილიმეტრებშია და ვერტიკალურად დგას. გამოიყენე თეთრი PLA და შეამოწმე შევსება სლაისერში.
+                ფაილი დამტკიცებული გამოსახულებიდან ჩამოტვირთვისას იქმნება. ცილინდრზე ფოტო სამჯერ მეორდება.
+              </p>
+            </Card>
+          )}
           <Card title="შეკვეთა">
             <ul className="space-y-2 text-[14px]">
               {items.map((it, i) => (

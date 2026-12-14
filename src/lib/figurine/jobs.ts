@@ -6,7 +6,7 @@ import { products } from "@/config/products";
 import { getDelivery } from "@/lib/server/settings";
 import { all, one, run, tx, uploadsDir } from "@/lib/server/db";
 import { enqueueTelegram } from "@/lib/server/request-telegram";
-import { heights, busy, original, filename, type Design, type Prices, type Project, type Sheet, type Height } from "./shared";
+import { busy, original, filename, type Design, type Prices, type Project, type Sheet, type Height } from "./shared";
 
 export const ttl = 86400000;
 export const folder = (id: string) => join(/* turbopackIgnore: true */ uploadsDir, "pijilo", id);
@@ -44,11 +44,11 @@ function useBudget(n: number) {
   run("INSERT INTO figurine_usage(day,n) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET n=n+excluded.n", day, n);
   return true;
 }
-export function create(owner: string, id: string, spec: Design, manual: boolean) {
+export function create(owner: string, id: string, spec: Design & { initialCm: Height }, manual: boolean) {
   return tx(() => {
     const current = latest(owner);
     if (current && !current.reference) return current;
-    if (!manual && !useBudget(heights.length)) return null;
+    if (!manual && !useBudget(1)) return null;
     run(
       "INSERT INTO figurine_jobs(id,owner,spec,created,prices,manual) VALUES(?,?,?,?,?,?)",
       id,
@@ -58,17 +58,21 @@ export function create(owner: string, id: string, spec: Design, manual: boolean)
       JSON.stringify(prices(spec.count)),
       Number(manual),
     );
-    if (!manual) for (const cm of heights) run("INSERT INTO figurine_sheets(job,cm) VALUES(?,?)", id, cm);
+    if (!manual) run("INSERT INTO figurine_sheets(job,cm) VALUES(?,?)", id, spec.initialCm);
     return latest(owner);
   });
 }
-export function retry(owner: string, id: string, cm: Height) {
+export function requestSheet(owner: string, id: string, cm: Height, action: "generate" | "retry") {
   return tx(() => {
     const job = latest(owner);
-    if (!job || job.id !== id || job.reference || job.sheets.some(busy) || !job.sheets.some((s) => s.cm === cm && s.state === "failed"))
-      return "stage";
+    if (!job || job.id !== id || job.reference || job.manual) return "stage";
+    const existing = job.sheets.find((s) => s.cm === cm);
+    // A double click or a stale tab must never requeue an existing render, even one that failed.
+    if (action === "generate" && existing) return job;
+    if (job.sheets.some(busy) || (action === "retry" && existing?.state !== "failed")) return "stage";
     if (!useBudget(1)) return "budget";
-    run("UPDATE figurine_sheets SET state='queued',problem=NULL,started=NULL WHERE job=? AND cm=? AND state='failed'", id, cm);
+    if (action === "generate") run("INSERT INTO figurine_sheets(job,cm) VALUES(?,?)", id, cm);
+    else run("UPDATE figurine_sheets SET state='queued',problem=NULL,started=NULL WHERE job=? AND cm=? AND state='failed'", id, cm);
     return latest(owner);
   });
 }
@@ -115,7 +119,8 @@ export function place(owner: string, id: string, o: Order) {
     const { spec, sheets } = job;
     if (sheets.some(busy)) return;
     const approved = sheets.some((s) => s.cm === o.cm && s.state === "ready");
-    if (o.manual ? !job.manual && sheets.some((s) => s.state === "ready") : !approved) return;
+    const manualAllowed = job.manual || (sheets.some((s) => s.cm === o.cm && s.state === "failed") && !sheets.some((s) => s.state === "ready"));
+    if (o.manual ? !manualAllowed : !approved) return;
     const delivery = getDelivery()[o.area];
     if (delivery !== o.delivery) return;
     const price = job.prices[o.cm];

@@ -15,6 +15,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import sharp from "sharp";
+import { ADMIN_COOKIE, signSession } from "../src/lib/admin/session.ts";
 
 const E = await import(pathToFileURL(join(process.cwd(), "src/lib/string-art/engine.ts")).href);
 /** Reads a ZIP (stored or deflated entries) into name → bytes. */
@@ -178,6 +179,7 @@ try {
   for (const [shape, size, pins] of [
     ["circle", 250, 800],
     ["heart", 150, 300],
+    ["heart", 250, 800],
     ["square", 200, 300],
   ]) {
     const dir = join(work, `print-${shape}-${size}`);
@@ -243,7 +245,23 @@ try {
     assert.equal(spans, out.lines * 2, `${shape} ${size}: every line is one strand (rise + span)`);
     const travel = Array.from(gcode.matchAll(/^G1 X([\d.]+) Y([\d.]+).* F3726$/gm), (m) => [Number(m[1]), Number(m[2])]);
     const radius = E.spanOf("print", size) / 2;
-    const bed = p.points.map(([x, y]) => [128 + x * radius, 128 - y * radius]);
+    assert.equal(walk.printRotation, 180);
+    assert.equal(walk.seam, "portrait-bottom");
+    const bed = p.points.map(([x, y]) => [128 - x * radius, 128 + y * radius]);
+    const cover = gcode.split("; PIJILO cover:")[1].split("; PIJILO rim wipe")[0];
+    const paths = cover.split(/; PIJILO lock [123] path [0-7]\n/).slice(1);
+    assert.equal(paths.length, 24);
+    assert.match(cover, /; Z_HEIGHT: 3.2\n/);
+    assert.equal(gcode.split("; PIJILO cover support").length - 1, 3);
+    for (const path of paths) {
+      const moves = Array.from(path.matchAll(/^G1 X([\d.]+) Y([\d.]+).* E[\d.]+ F(\d+)$/gm));
+      assert.ok(moves.length >= 4);
+      assert.ok(moves.every((m) => Number(m[3]) <= 2400));
+      const last = moves.at(-1);
+      assert.equal(Number(last[1]), 128);
+      assert.ok(Number(last[2]) > 128 + radius * 0.8, "cover closes at portrait bottom");
+    }
+    assert.match(gcode, /; PIJILO rim wipe\nG1 E-0.8[\s\S]*?G0 X[\d.]+ Y[\d.]+ Z6 F1800/);
     for (let k = 1; k < walk.sequence.length; k++) {
       const a = bed[walk.sequence[k - 1]],
         b = bed[walk.sequence[k]];
@@ -286,11 +304,13 @@ try {
   const { port } = probe.address();
   await new Promise((r) => probe.close(r));
   const data = join(work, "data");
+  process.env.ADMIN_PASSWORD = randomUUID();
+  process.env.ADMIN_SESSION_SECRET = "";
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
     env: {
       ...process.env,
       DATA_DIR: data,
-      ADMIN_PASSWORD: randomUUID(),
+      ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
       ADMIN_SESSION_SECRET: "",
       TELEGRAM_BOT_TOKEN: "123:test",
       TELEGRAM_CHAT_ID: "42",
@@ -401,6 +421,17 @@ try {
       1,
       "only one notification for a repeated submission",
     );
+    const revisedUrl = url + "?ref=" + printRef + "&file=string-art.gcode.3mf&finish=bottom";
+    assert.equal((await fetch(revisedUrl)).status, 404);
+    const before = readFileSync(join(approvedDir, "string-art.gcode.3mf"));
+    const revised = await fetch(revisedUrl, { headers: { cookie: ADMIN_COOKIE + "=" + (await signSession()) } });
+    assert.equal(revised.status, 200);
+    assert.match(revised.headers.get("content-disposition"), /bottom-string-art/);
+    const reprintArchive = unzip(Buffer.from(await revised.arrayBuffer()));
+    assert.ok(reprintArchive.get("Metadata/plate_1.gcode").equals(unzip(before).get("Metadata/plate_1.gcode")));
+    assert.ok(before.equals(readFileSync(join(approvedDir, "string-art.gcode.3mf"))));
+    assert.equal(sent.filter((m) => m.method === "sendMessage" && m.text.includes(printRef)).length, 1);
+    console.log("PASS authorized reprint of saved walk, original file unchanged, no notification replay");
     console.log("Printed order: validated (no 25 cm square), .gcode.3mf and instructions to Telegram");
   } finally {
     server.kill();

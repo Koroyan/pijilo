@@ -10,7 +10,7 @@ import { normalizePhoto } from "@/lib/server/portrait-images";
 import { portraitSession } from "@/lib/server/portrait-session";
 import { drainTelegram } from "@/lib/server/request-telegram";
 import { angles, original, filename, isHeight } from "@/lib/figurine/shared";
-import { create, latest, folder, ttl, enabled, retry, discard, place } from "@/lib/figurine/jobs";
+import { create, latest, folder, ttl, enabled, requestSheet, discard, place } from "@/lib/figurine/jobs";
 import { drainFigurines } from "@/lib/figurine/worker";
 
 export const runtime = "nodejs";
@@ -54,16 +54,18 @@ export async function POST(req: NextRequest) {
   if (!Number.isSafeInteger(length) || length <= 0 || length > (action === "start" ? 49 * 1024 * 1024 : 20000)) return error("size", 413);
   const current = latest(owner);
   if (action === "start" && current && !current.reference) return json({ job: current });
-  if ((action === "start" || action === "retry") && !allow("fig-design:" + ip, 8, 3600000)) return error("limit", 429);
+  if ((action === "start" || action === "retry" || action === "generate") && !allow("fig-design:" + ip, 8, 3600000)) return error("limit", 429);
   const f = await req.formData().catch(() => null);
   if (!f) return error("fields");
   const get = (k: string) => String(f.get(k) ?? "").trim();
   const manual = get("manual") === "yes";
+  const cm = Number(get("cm"));
   if (action === "start") {
     const count = Number(get("count")),
       comment = get("comment"),
       locale = get("locale");
-    if ((count !== 1 && count !== 2) || comment.length > 500 || get("consent") !== "yes" || !isLocale(locale)) return error("fields");
+    if (!isHeight(cm) || (count !== 1 && count !== 2) || comment.length > 500 || get("consent") !== "yes" || !isLocale(locale))
+      return error("fields");
     if (!f.has("front")) return error("front");
     if (
       angles.some((a) => f.getAll(a).length > 1) ||
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest) {
         if (!jpg) return error("photo");
         await writeFile(join(dir, original(a)), jpg, { mode: 0o600 });
       }
-      const job = create(owner, id, { count, comment, locale, angles: selected }, manual);
+      const job = create(owner, id, { count, comment, locale, angles: selected, initialCm: cm }, manual);
       if (!job) return error("budget", 429);
       keep = job.id === id;
       if (keep && !manual) after(drainFigurines);
@@ -98,12 +100,11 @@ export async function POST(req: NextRequest) {
     if (!(await discard(id, owner))) return error("stage", 409);
     return json({ job: null });
   }
-  const cm = Number(get("cm"));
   if (!isHeight(cm)) return error("fields");
-  if (action === "retry") {
+  if (action === "retry" || action === "generate") {
     if (!enabled()) return error("disabled", 503);
     if (get("consent") !== "yes") return error("fields");
-    const job = retry(owner, id, cm);
+    const job = requestSheet(owner, id, cm, action);
     if (typeof job === "string") return error(job, job === "budget" ? 429 : 409);
     after(drainFigurines);
     return json({ job });

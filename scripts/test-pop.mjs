@@ -51,7 +51,8 @@ const env = {
   POP_AI_ENABLED: "true",
   POP_PRICE_2_150: "199",
   POP_DAILY_PREVIEWS: "2",
-  POP_IMAGE_MODEL: "gpt-image-2",
+  POP_IMAGE_SIZE: "1024",
+  POP_IMAGE_MODEL: "gpt-image-2-2026-04-21",
   PIJILO_TEST_POP: "yes",
   TRIPO_API_KEY: "",
   BUST_AI_ENABLED: "false",
@@ -155,6 +156,9 @@ try {
   const preview = url + "?id=" + id + "&file=preview.png";
   assert.equal((await fetch(preview)).status, 404);
   assert.equal((await fetch(preview, { headers: { cookie } })).headers.get("content-type"), "image/png");
+  const download = await fetch(preview + "&download=1", { headers: { cookie } });
+  assert.match(download.headers.get("content-disposition"), /attachment.*PIJILO-Pop.png/);
+  assert.equal(db.prepare("SELECT measured FROM image_usage WHERE product='pop'").get().measured, 0);
   assert.equal((await fetch(base + "/media/pop/" + id + "/preview.png")).status, 404);
   assert.equal((await fetch(base + "/admin/media/pop/" + id + "/preview.png")).status, 401);
   await post("order", { id, ...order, confirm: "" }, 400);

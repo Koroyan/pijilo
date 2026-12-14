@@ -12,14 +12,16 @@ const finishes: Record<Height, string> = {
   25: "Large edition. Refine likeness, sculpted hair volumes, garment edges, hands and shoe construction with controlled, paintable relief. Keep large smooth surfaces.",
 };
 
-export function turnaroundPrompt(spec: Design, cm: Height, anchor: boolean) {
+export function turnaroundPrompt(spec: Design, cm: Height, anchor: Height | null) {
   return [
     "Create a premium personalized PIJILO 3D collectible figurine based on the reference photos. Return exactly ONE square image containing a complete four-view turnaround sheet in a precise 2 by 2 grid.",
     "Input images, in order: " +
       spec.angles.map((a, i) => i + 1 + " = " + angles[a]).join(", ") +
       ". Use the actual available angles. Infer only what is missing. Never mistake a second camera angle for a second subject.",
     anchor
-      ? "The last image is an additional design reference: the completed 20 cm sheet. Retain that exact sculpt, identity, colors, body proportions, pose and clothing across sizes. Prioritize original photos for likeness."
+      ? "The last image is an additional design reference: the completed " +
+        anchor +
+        " cm sheet. Retain that exact sculpt, identity, colors, body proportions, pose and clothing across sizes. Prioritize original photos for likeness."
       : "Keep all four views perfectly consistent.",
     spec.count === 2
       ? "In each quadrant show the SAME TWO distinct people TOGETHER as one joined composition on ONE common circular base. Preserve relative height and positions. Rotate the whole piece rigidly, including natural occlusion in profile. Never create separate bases."

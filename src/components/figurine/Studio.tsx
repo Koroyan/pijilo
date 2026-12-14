@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Download, LockKeyhole, LoaderCircle, RotateCcw, ZoomIn, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Download, LockKeyhole, LoaderCircle, RotateCcw, Sparkles, ZoomIn, X } from "lucide-react";
 import { busy, filename, original, heights, type Project, type Settings, type Design, type Height } from "@/lib/figurine/shared";
 import { DesignForm } from "./Design";
 import { Checkout } from "./Checkout";
@@ -36,8 +36,9 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
   const cm = job?.selected ?? selected;
   const sheet = sheets.find((s) => s.cm === cm);
   const ready = sheet?.state === "ready";
-  const manualOrder = !!job && !waiting && !ready && !complete;
+  const manualOrder = job?.manual || (sheet?.state === "failed" && !complete);
   const unit = t("სმ", "cm", "см");
+  const sizeLabel = cm + " " + unit;
   const step = !job ? 1 : checkout || job.reference ? 3 : 2;
   const locked = working || !loaded;
   const priceList = job?.prices ?? settings.prices[count];
@@ -69,6 +70,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
       "Daily limit reached. Try tomorrow or send the photos to us.",
       "Дневной лимит исчерпан. Попробуйте завтра или отправьте фото.",
     ),
+    disabled: t("AI დროებით მიუწვდომელია.", "AI is temporarily unavailable.", "ИИ временно недоступен."),
     limit: t("ბევრი მცდელობაა. მოგვიანებით სცადე.", "Too many attempts. Try again later.", "Слишком много попыток. Попробуйте позже."),
     fields: t("გადაამოწმე შევსებული ველები.", "Check the form fields.", "Проверьте поля формы."),
     session: t("ჩართე ქუქი-ფაილები და განაახლე გვერდი.", "Enable cookies and reload.", "Разрешите cookie и обновите страницу."),
@@ -98,7 +100,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
         if (data && !loaded) {
           setCount(data.spec.count);
           const first = data.sheets.find((s) => s.state === "ready");
-          setSelected(data.selected ?? (data.sheets.find((s) => s.cm === 20)?.state === "failed" && first ? first.cm : 20));
+          setSelected(data.selected ?? data.sheets.find(busy)?.cm ?? data.spec.initialCm ?? first?.cm ?? 20);
         }
         if (data?.sheets.some(busy)) timer = setTimeout(poll, 2800);
       } catch {
@@ -124,10 +126,8 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
     setError("");
     try {
       if (job) body.set("id", job.id);
-      if (action === "retry") {
-        body.set("cm", String(cm));
-        body.set("consent", "yes");
-      }
+      body.set("cm", String(cm));
+      if (action === "retry" || action === "generate") body.set("consent", "yes");
       const data = await request(action, body);
       setJob(data);
       setReference("");
@@ -138,6 +138,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
         setSeen("");
       }
       if (data?.selected) setSelected(data.selected);
+      else if (data && action === "start") setSelected(data.spec.initialCm ?? data.sheets[0]?.cm ?? cm);
       scroll(!data || !!data.reference || !!data.manual);
     } catch (e) {
       const code = (e as Error).message;
@@ -162,6 +163,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
               {n} {unit}
             </strong>
             <span>{price(n)}</span>
+            {job && !job.manual && !s && <small>{t("ახალი", "New", "Новый")}</small>}
             {s && (
               <small>
                 {s.state === "ready" ? (
@@ -183,11 +185,11 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
             )}
           </>
         );
-        return job ? (
+        return (
           <button
             type="button"
             key={n}
-            disabled={locked}
+            disabled={locked || waiting}
             aria-pressed={cm === n}
             data-cm={n}
             onClick={() => {
@@ -198,8 +200,6 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
           >
             {content}
           </button>
-        ) : (
-          <div key={n}>{content}</div>
         );
       })}
     </div>
@@ -240,7 +240,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
             {waiting && !ready && !reference && (
               <div className="fig-progress">
                 <LoaderCircle size={18} className="fig-spin" />
-                {t("ესკიზები მზადდება", "Preparing previews", "Создаём эскизы")} · {complete}/3
+                {t("ესკიზი მზადდება", "Preparing preview", "Создаём эскиз")} · {sizeLabel}
               </div>
             )}
           </div>
@@ -258,7 +258,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
               <img src={src} alt={badge} />
             </button>
           </dialog>
-          {job ? (
+          {job && (
             <div className="fig-refs">
               {ready && (
                 <button type="button" aria-pressed={!reference} onClick={() => setReference("")}>
@@ -281,8 +281,6 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
                 </a>
               )}
             </div>
-          ) : (
-            selector
           )}
           <div className="b-caption">
             <LockKeyhole size={15} />
@@ -295,7 +293,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
         </div>
         <div className="b-form" ref={panel}>
           <ol className="b-steps">
-            {[t("ფოტოები", "Photos", "Фото"), t("ესკიზები", "Previews", "Эскизы"), t("შეკვეთა", "Order", "Заказ")].map((v, i) => (
+            {[t("ფოტოები", "Photos", "Фото"), t("ესკიზი", "Preview", "Эскиз"), t("შეკვეთა", "Order", "Заказ")].map((v, i) => (
               <li key={v} data-active={i < step} aria-current={step === i + 1 ? "step" : undefined}>
                 <span>{step > i + 1 ? <Check size={14} /> : i + 1}</span>
                 {v}
@@ -309,6 +307,8 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
               settings={settings}
               locked={locked}
               manual={manual}
+              sizePicker={selector}
+              sizeLabel={sizeLabel}
               count={count}
               choose={setCount}
               alert={alert}
@@ -355,11 +355,13 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
                     ? t("ვქმნით შენს პიჭილოს", "Creating your PIJILO", "Создаём вашу PIJILO")
                     : job.manual
                       ? t("აირჩიე ზომა", "Choose a size", "Выберите размер")
-                      : t("შეადარე ზომები", "Compare sizes", "Сравните размеры")}
+                      : ready
+                        ? t("შენი პიჭილო", "Your PIJILO", "Ваша PIJILO")
+                        : t("ფიგურის ესკიზი", "Figure preview", "Эскиз фигурки")}
                 </h1>
                 {waiting && (
                   <p role="status">
-                    {complete}/3 ·{" "}
+                    {sizeLabel} ·{" "}
                     {t(
                       "ამას შეიძლება რამდენიმე წუთი დასჭირდეს. ამავე ბრაუზერით მოგვიანებითაც შეგიძლია დაბრუნდე.",
                       "This may take a few minutes. You can return in the same browser later.",
@@ -379,17 +381,36 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
                   )}
                 </p>
               )}
+              {!waiting && !job.manual && !sheet && (
+                <>
+                  <p>
+                    {settings.enabled
+                      ? t(
+                          "ამ ზომის ესკიზი ჯერ არ შექმნილა. ღილაკზე დაჭერით OpenAI-ს ხელახლა გადავცემთ ფოტოებს, კომენტარს და პირველ მზა ესკიზს, თუ ის უკვე გაქვს.",
+                          "No preview yet for this size. Creating one sends your photos, comment and first available preview to OpenAI.",
+                          "Для этого размера ещё нет эскиза. При создании мы передадим в OpenAI ваши фото, комментарий и первый готовый эскиз, если он есть.",
+                        )
+                      : errors.disabled}
+                  </p>
+                  {settings.enabled && (
+                    <button type="button" className="b-main" disabled={locked || !settings.open} onClick={() => void submit("generate")}>
+                      {t("შექმენი ესკიზი", "Create preview", "Создать эскиз")} · {sizeLabel}
+                      <Sparkles />
+                    </button>
+                  )}
+                </>
+              )}
               {sheet?.state === "failed" && (
                 <>
                   <div className="b-note">
                     {t(
-                      "ამ ზომის ესკიზი ვერ შეიქმნა. შეგიძლია სხვა მზა ზომა აირჩიო ან ეს ზომა თავიდან მოითხოვო.",
-                      "This preview failed. Select a ready size or retry just this one.",
-                      "Не удалось создать этот эскиз. Выберите готовый размер или повторите попытку.",
+                      "ესკიზი ვერ შეიქმნა. ხელახლა ცდისას OpenAI-ს ისევ გავუგზავნით ამ ზომის ესკიზისთვის საჭირო მასალას.",
+                      "The preview failed. Retrying sends the references for this size to OpenAI again.",
+                      "Эскиз не получился. При повторе мы снова отправим материалы для этого размера в OpenAI.",
                     )}
                   </div>
                   {settings.enabled && !waiting && (
-                    <button type="button" className="fig-retry" disabled={locked} onClick={() => void submit("retry")}>
+                    <button type="button" className="fig-retry" disabled={locked || !settings.open} onClick={() => void submit("retry")}>
                       <RotateCcw size={15} />
                       {t("ხელახლა შექმენი", "Retry", "Повторить")} · {cm} {unit}
                     </button>

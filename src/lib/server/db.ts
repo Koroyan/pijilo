@@ -226,6 +226,18 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS figurine_queue ON figurine_sheets(state,job);
   CREATE TABLE IF NOT EXISTS figurine_usage(day TEXT PRIMARY KEY,n INTEGER NOT NULL);
   `,
+  `
+  CREATE TABLE IF NOT EXISTS image_usage(
+    day TEXT NOT NULL, product TEXT NOT NULL, edits INTEGER NOT NULL,
+    measured INTEGER NOT NULL, micros INTEGER NOT NULL, PRIMARY KEY(day,product)
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS lithophane_orders(
+    reference TEXT PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    submission TEXT NOT NULL UNIQUE, spec TEXT NOT NULL, map_hash TEXT NOT NULL
+  );
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

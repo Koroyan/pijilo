@@ -127,8 +127,15 @@
   gap: 10px;
   text-align: center;
 }
-.b-stage .fig-sizes {
-  margin-top: 16px;
+.fig-sizes button:focus-visible {
+  outline: 3px solid var(--pine);
+  outline-offset: 3px;
+}
+.fig-design .fig-sizes button {
+  padding-block: 8px;
+}
+.fig-sizes small {
+  overflow-wrap: anywhere;
 }
 .fig-sizes > * {
   min-width: 0;

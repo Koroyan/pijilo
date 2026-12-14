@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { getDictionary } from "@/i18n";
 import { headerLabels } from "@/i18n/labels";
 import { isLocale } from "@/i18n/config";
@@ -14,9 +14,9 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/custom-3
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const description = {
-    ka: "პერსონალური საჩუქრები შენი ფოტოდან: PIJILO Pop, 3D ბიუსტი, String Art და PIJILO ფიგურა.",
-    en: "Personal gifts made from your photo: PIJILO Pop, a 3D bust, String Art and a PIJILO figurine.",
-    ru: "Персональные подарки по вашему фото: PIJILO Pop, 3D-бюст, String Art и фигурка PIJILO.",
+    ka: "პერსონალური საჩუქრები შენი ფოტოდან: ლითოფანი, PIJILO Pop, 3D ბიუსტი, String Art და PIJILO ფიგურა.",
+    en: "Personal gifts made from your photo: lithophane, PIJILO Pop, a 3D bust, String Art and a PIJILO figurine.",
+    ru: "Персональные подарки по вашему фото: литофания, PIJILO Pop, 3D-бюст, String Art и фигурка PIJILO.",
   }[locale];
   return {
     title: "Personalized 3D · PIJILO",
@@ -37,9 +37,9 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
       badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
       title: t("PIJILO ფიგურა", "PIJILO figurine", "Фигурка PIJILO"),
       text: t(
-        "ატვირთე ფოტო და შეადარე 15, 20 და 25 სმ-იანი პიჭილოები. თითოეულ სურათზე ფიგურას ოთხივე მხრიდან ნახავ.",
-        "Upload a photo to compare 15, 20 and 25 cm figurines. Each image shows all four views.",
-        "Загрузите фото и сравните фигурки 15, 20 и 25 см. На каждом изображении все четыре ракурса.",
+        "აირჩიე 15, 20 ან 25 სმ და ატვირთე ფოტო. შენს პიჭილოს ერთ სურათზე ოთხივე მხრიდან ნახავ.",
+        "Choose 15, 20 or 25 cm and upload a photo. See your figure from four angles in one image.",
+        "Выберите 15, 20 или 25 см и загрузите фото. Все четыре ракурса будут на одном изображении.",
       ),
     },
     {
@@ -62,6 +62,17 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
         "შენი ფოტოდან ქანდაკება: ერთი ადამიანი ან წყვილი, სადგამით და ამოზნექილი წარწერით.",
         "A sculpture from your photo, one person or a couple, on a stand with a raised inscription.",
         "Скульптура по вашему фото: один человек или пара, на подставке с надписью.",
+      ),
+    },
+    {
+      href: `/${locale}/custom-3d/lithophane`,
+      img: "/lithophane/preview.webp",
+      badge: t("განათებით", "Backlit", "На просвет"),
+      title: t("ლითოფანი", "Lithophane", "Литофания"),
+      text: t(
+        "ფოტო, რომელიც სინათლეზე ჩნდება. შექმენი ბრტყელი პანელი, რკალი ან ცილინდრი და ნახე განათებული 3D მოდელი.",
+        "Reveal your photo with light. Make a flat panel, an arc or a cylinder and preview it in 3D.",
+        "Фотография, которая проявляется на свету. Выберите панель, дугу или цилиндр и посмотрите 3D-модель.",
       ),
     },
     {
@@ -118,19 +129,6 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
                 </span>
               </a>
             ))}
-            <div className="hub-card soon" aria-label={t("მალე", "Soon", "Скоро")}>
-              <span className="hub-body">
-                <Sparkles size={22} />
-                <strong>{t("მალე", "Coming soon", "Скоро")}</strong>
-                <span>
-                  {t(
-                    "ახალ პერსონალურ პროდუქტებზე ვმუშაობთ.",
-                    "New personalized products are on the way.",
-                    "Мы работаем над новыми персональными изделиями.",
-                  )}
-                </span>
-              </span>
-            </div>
           </div>
         </div>
       </main>

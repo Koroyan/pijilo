@@ -47,6 +47,7 @@ if (!studio || !process.env.ADMIN_PASSWORD) console.log("Admin password saved in
 if (studio) {
   console.log("PIJILO", url + "/ka/custom-3d/pijilo");
   console.log("PIJILO Pop", url + "/ka/custom-3d/pop");
+  console.log("Lithophane", url + "/ka/custom-3d/lithophane");
   console.log(
     "OpenAI key",
     env.OPENAI_API_KEY?.trim() ? "present" : "missing",

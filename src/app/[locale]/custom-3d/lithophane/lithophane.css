@@ -1,0 +1,470 @@
+.lt-studio .b-stage {
+  scroll-margin-top: 100px;
+}
+.lt-studio .b-form h1 {
+  margin-bottom: 8px;
+}
+.lt-design {
+  gap: 17px;
+}
+.lt-design p {
+  font-size: 14px;
+}
+.lt-scene {
+  background: radial-gradient(ellipse at 50% 88%, #917456 0%, #494a3e 29%, #233831 63%, #102623 100%);
+  aspect-ratio: 1;
+  color: #fff9ed;
+  transition: background 0.25s;
+}
+.lt-scene[data-lit="false"] {
+  background: radial-gradient(ellipse at 47% 86%, #759489, #264640 59%, #122b27);
+}
+.lt-scene:before,
+.lt-scene:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.lt-scene:before {
+  inset: 65% 3% 0;
+  background: radial-gradient(ellipse at 50% 58%, #ffb04480 0%, #fed59042 30%, transparent 68%);
+  filter: blur(8px);
+}
+.lt-scene[data-lit="false"]:before {
+  opacity: 0;
+}
+.lt-scene:after {
+  inset: 79% 11% 6%;
+  background: radial-gradient(ellipse, #170b04c4 0%, transparent 68%);
+  filter: blur(6px);
+}
+.lt-webgl {
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.lt-webgl:active,
+.lt-crop:active {
+  cursor: grabbing;
+}
+.lt-webgl canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.lt-webgl[data-render="2d"] {
+  cursor: default;
+}
+.lt-webgl[data-render="2d"] canvas {
+  width: auto;
+  height: auto;
+  max-width: 74%;
+  max-height: 73%;
+  box-shadow: 0 10px 40px #301d0d88;
+}
+.lt-scene:has([data-render="2d"]) .lt-controls {
+  display: none;
+}
+.lt-fallback {
+  position: absolute;
+  bottom: 4%;
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+}
+.lt-tag,
+.lt-zoom,
+.lt-controls {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 100px;
+  background: #081c1b99;
+  backdrop-filter: blur(10px);
+  z-index: 1;
+}
+.lt-tag {
+  top: 16px;
+  left: 17px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 13px;
+}
+.lt-zoom {
+  right: 15px;
+  top: 14px;
+  width: 39px;
+  height: 39px;
+}
+.lt-zoom svg {
+  width: 19px;
+}
+.lt-controls {
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 0 6px;
+}
+.lt-controls button,
+.lt-light button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+  min-height: 39px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lt-controls button svg {
+  width: 15px;
+}
+.lt-light {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  background: #eeeee8;
+  border-radius: 16px;
+  padding: 5px;
+}
+.lt-light button {
+  flex: 1;
+  min-height: 42px;
+  color: var(--muted);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.lt-light svg {
+  width: 17px;
+}
+.lt-light button[aria-pressed="true"] {
+  background: #fffdf9;
+  color: var(--pine);
+  box-shadow: 0 2px 4px #2432241a;
+}
+.lt-light button:first-child[aria-pressed="true"] svg {
+  color: #b37926;
+  fill: #fce6b2;
+}
+.lt-hint {
+  display: block;
+  margin-top: 12px;
+  text-align: center;
+  text-wrap: balance;
+}
+.lt-drop {
+  display: flex;
+  align-items: center;
+  border: 1.5px dashed #83a397;
+  border-radius: 16px;
+  color: var(--pine);
+  background: #f0f6f2;
+}
+.lt-drop:focus-within,
+.lt-drop[data-over="true"],
+.lt-drop:hover {
+  background: #deede3;
+  border-color: #315951;
+}
+.lt-drop label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 15px;
+  padding: 15px 18px;
+  position: relative;
+  cursor: pointer;
+}
+.lt-drop input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.lt-drop label > svg {
+  flex: none;
+  width: 25px;
+  height: 25px;
+}
+.lt-drop label span {
+  min-width: 0;
+}
+.lt-drop small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-drop button {
+  padding: 18px;
+}
+.lt-studio .lt-warning {
+  display: block;
+  margin-top: 6px;
+  color: #946023;
+}
+.lt-studio .lt-shapes button {
+  flex-direction: column;
+  gap: 4px;
+  min-height: 87px;
+  padding: 10px 3px;
+}
+.lt-shapes svg {
+  width: 40px;
+  height: 40px;
+}
+.lt-studio .lt-heights button {
+  min-height: 45px;
+}
+.lt-edit {
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  background: #fffdfb;
+  min-width: 0;
+}
+.lt-edit-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 14px 16px;
+}
+.lt-edit-toggle svg:last-child {
+  margin-left: auto;
+}
+.lt-edit-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.lt-adjust {
+  padding: 0 16px 16px;
+  display: grid;
+  gap: 13px;
+}
+.lt-adjust-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 15px;
+  align-items: center;
+  font-size: 14px;
+}
+.lt-adjust-top small {
+  display: block;
+  margin-top: 5px;
+}
+.lt-adjust-top button,
+.lt-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pine);
+  background: var(--sage);
+  padding: 8px 10px;
+  border-radius: 10px;
+  margin: 8px 6px 0 0;
+}
+.lt-crop {
+  border-radius: 9px;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+.lt-crop:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 98%, #fff6 98%), linear-gradient(90deg, transparent 98%, #fff6 98%);
+  background-size: 33.33% 33.33%;
+  pointer-events: none;
+}
+.lt-crop canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.lt-edit .b-choice button {
+  min-height: 40px;
+}
+.lt-range {
+  display: grid;
+  grid-template-columns: minmax(80px, 1.1fr) minmax(70px, 1.4fr) 40px;
+  gap: 9px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+}
+.lt-range input {
+  width: 100%;
+  accent-color: var(--pine);
+  height: 26px;
+  cursor: pointer;
+}
+.lt-range output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.lt-auto,
+.lt-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.lt-auto input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--pine);
+}
+.lt-select {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.lt-studio .lt-select select {
+  font-size: 13px;
+  max-width: 100%;
+  width: auto;
+  padding: 10px;
+}
+.lt-done {
+  margin: 0;
+  justify-content: center;
+  min-height: 43px;
+}
+.lt-summary {
+  background: #f5f1ea;
+  padding: 14px 16px;
+  border-radius: 15px;
+}
+.lt-summary .b-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.lt-summary .b-line strong {
+  font-size: 14px;
+}
+.lt-summary small {
+  display: block;
+  margin-top: 4px;
+}
+.lt-design .b-caption {
+  margin-top: -3px;
+}
+.lt-studio .fig-link {
+  font-size: 14px;
+  text-decoration: underline;
+  color: var(--muted);
+}
+.lt-studio .b-main:disabled {
+  cursor: not-allowed;
+}
+.lt-loader {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lt-loader,
+  .lt-spin {
+    animation: lt-spin 1.5s linear infinite;
+  }
+  @keyframes lt-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+@media (max-width: 899px) {
+  .lt-studio .b-stage {
+    scroll-margin-top: 80px;
+  }
+  .lt-scene {
+    aspect-ratio: 1;
+  }
+  .lt-controls {
+    bottom: 8px;
+  }
+  .lt-controls button {
+    min-height: 33px;
+    font-size: 11px;
+    padding: 0 7px;
+  }
+  .lt-light {
+    margin-top: 10px;
+  }
+  .lt-light button {
+    min-height: 39px;
+    font-size: 12px;
+    line-height: 1.35;
+    padding-inline: 5px;
+  }
+  .lt-tag {
+    top: 10px;
+    left: 11px;
+    font-size: 10px;
+  }
+  .lt-zoom {
+    top: 9px;
+    right: 10px;
+    width: 33px;
+    height: 33px;
+  }
+  .lt-studio .lt-hint {
+    font-size: 11px;
+    margin: 7px 0;
+  }
+  .lt-design {
+    gap: 15px;
+  }
+  .lt-studio .lt-shapes button {
+    font-size: 12px;
+  }
+  .lt-studio .lt-shapes button svg {
+    width: 36px;
+    height: 36px;
+  }
+  .lt-adjust {
+    padding: 0 12px 12px;
+  }
+  .lt-adjust-top button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .lt-studio .lt-summary .b-line strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .lt-studio .lt-shapes button {
+    font-size: 11px;
+  }
+  .lt-range {
+    font-size: 12px;
+  }
+}

@@ -41,8 +41,10 @@ globalThis.fetch = async (input, init) => {
     assert.equal(req.headers.get("authorization"), "Bearer test-openai");
     const f = await req.formData();
     const prompt = f.get("prompt");
-    assert.equal(f.get("model"), "gpt-image-2");
+    assert.equal(f.get("model"), "gpt-image-2.6-sunburst");
     assert.equal(f.get("n"), "1");
+    assert.equal(f.get("quality"), "high");
+    assert.equal(f.get("complexity"), "high");
     assert.equal(f.get("output_format"), "png");
     assert.equal(prompt.includes("ანა & გიო"), false);
     assert.match(prompt, /ONE connected double portrait/);

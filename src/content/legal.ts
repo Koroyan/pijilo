@@ -232,9 +232,14 @@ export const legalPages: Record<LegalSlug, Page> = {
         h: { ka: "PIJILO ფიგურები, Pop და 3D ბიუსტები", en: "PIJILO figurines, Pop and 3D busts", ru: "Фигурки PIJILO, Pop и 3D-бюсты" },
         p: [
           {
-            ka: "ატვირთე ფოტოები მხოლოდ გამოსახული ადამიანების ნებართვით. ავტომატური გენერაციის არჩევისას ფოტოებს და დიზაინის მითითებებს ვუგზავნით OpenAI-ს. პიჭილოს სხვა ზომების შესაქმნელად OpenAI-ს პირველ ესკიზსაც ვუგზავნით. მხოლოდ ბიუსტის ხედების დამტკიცების შემდეგ Tripo-ს ვუგზავნით გენერირებულ სურათებს. ხელით დამუშავების არჩევისას ამ სერვისებს მონაცემებს არ ვუგზავნით.",
-            en: "Upload photos with permission from everyone shown. For automatic generation we send your photos and design instructions to OpenAI. For other figurine sizes, we also send the initial design to OpenAI. For busts only, we send generated images to Tripo after you approve the views. Manual requests skip both services.",
-            ru: "Загружайте фото с разрешения всех изображённых людей. При автоматической генерации мы передаём фото и пожелания по дизайну в OpenAI. Для других размеров фигурки мы также передаём первый эскиз в OpenAI. Только для бюстов после вашего одобрения ракурсов мы отправляем полученные изображения в Tripo. При ручной обработке данные этим сервисам не передаются.",
+            ka: "ლითოფანის ესკიზი შენს ბრაუზერში იქმნება. შეკვეთისას ფოტოს, დამუშავებულ გამოსახულებას და პარამეტრებს ვიღებთ დასაბეჭდად. ფოტო, ესკიზი და შეკვეთის მონაცემები სახელოსნოს Telegram-ითაც ეგზავნება.",
+            en: "The lithophane preview is created in your browser. When you order, we receive the photo, processed image and settings for production. The studio also receives the photo, preview and order details via Telegram.",
+            ru: "Эскиз литофании создаётся в вашем браузере. При заказе мы получаем фото, обработанное изображение и настройки для печати. Мастерская также получает фото, эскиз и данные заказа через Telegram.",
+          },
+          {
+            ka: "ატვირთე ფოტოები მხოლოდ გამოსახული ადამიანების ნებართვით. ავტომატური გენერაციის არჩევისას ფოტოებს და დიზაინის მითითებებს ვუგზავნით OpenAI-ს. თუ პიჭილოს სხვა ზომის ესკიზსაც მოითხოვ, OpenAI-ს პირველ მზა ესკიზსაც ვუგზავნით. მხოლოდ ბიუსტის ხედების დამტკიცების შემდეგ Tripo-ს ვუგზავნით გენერირებულ სურათებს. ხელით დამუშავების არჩევისას ამ სერვისებს მონაცემებს არ ვუგზავნით.",
+            en: "Upload photos with permission from everyone shown. For automatic generation we send your photos and design instructions to OpenAI. If you request another figurine size, we also send the first available preview to OpenAI. For busts only, we send generated images to Tripo after you approve the views. Manual requests skip both services.",
+            ru: "Загружайте фото с разрешения всех изображённых людей. При автоматической генерации мы передаём фото и пожелания по дизайну в OpenAI. Если вы запросите другой размер фигурки, мы также передадим в OpenAI первый готовый эскиз. Только для бюстов после вашего одобрения ракурсов мы отправляем полученные изображения в Tripo. При ручной обработке данные этим сервисам не передаются.",
           },
           {
             ka: "შეკვეთის დადასტურების შემდეგ საკონტაქტო მონაცემები, ფოტოები და ესკიზი შეიძლება გაიგზავნოს სახელოსნოს დახურულ Telegram ჩატში.",

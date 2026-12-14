@@ -16,9 +16,18 @@ globalThis.fetch = async (input, init) => {
   assert.equal(req.method, "POST");
   assert.equal(req.headers.get("authorization"), "Bearer test-openai");
   const f = await req.formData();
-  for (const [key, value] of Object.entries({ model: "gpt-image-2", n: "1", output_format: "png", size: "1024x1024", quality: "high" }))
+  for (const [key, value] of Object.entries({
+    model: "gpt-image-2.6-sunburst",
+    n: "1",
+    output_format: "png",
+    size: "1024x1024",
+    quality: "high",
+    complexity: "high",
+  }))
     assert.equal(f.get(key), value);
   const prompt = f.get("prompt");
+  assert.match(prompt, /Physical height: (100|150|200|250) mm/);
+  assert.match(prompt, /0.4 mm FDM/);
   const photos = f.getAll("image[]");
   assert.ok(photos.length >= 1 && photos.length <= 3);
   for (const photo of photos) {

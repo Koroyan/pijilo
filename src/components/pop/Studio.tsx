@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Download,
   ImagePlus,
   LoaderCircle,
   LockKeyhole,
@@ -316,6 +317,15 @@ export function PopStudio({ config, open, locale }: Props) {
                   <img src={url} alt={t("ფოტო", "Photo", "Фото") + " " + (i + 1)} />
                 </button>
               ))}
+              {preview && (
+                <a
+                  href={file(job, -1) + "&download=1"}
+                  download="PIJILO-Pop.png"
+                  aria-label={t("ესკიზის ჩამოტვირთვა", "Download preview", "Скачать эскиз")}
+                >
+                  <Download size={16} /> PNG
+                </a>
+              )}
             </div>
           )}
           <div className="b-caption">

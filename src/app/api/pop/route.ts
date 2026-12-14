@@ -29,7 +29,12 @@ export async function GET(req: NextRequest) {
   try {
     const data = await readFile(join(folder(r.id), file));
     return new Response(new Uint8Array(data), {
-      headers: { ...headers, "Content-Type": preview ? "image/png" : "image/jpeg", "Cross-Origin-Resource-Policy": "same-origin" },
+      headers: {
+        ...headers,
+        "Content-Type": preview ? "image/png" : "image/jpeg",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        ...(preview && q.has("download") ? { "Content-Disposition": 'attachment; filename="PIJILO-Pop.png"' } : {}),
+      },
     });
   } catch {
     return error("missing", 404);

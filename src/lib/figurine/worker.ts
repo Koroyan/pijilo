@@ -5,16 +5,16 @@ import { clean, enabled, folder, ttl } from "./jobs";
 import { turnaroundPrompt } from "./prompt";
 import { filename, original, type Height, type Design } from "./shared";
 
-type Task = { job: string; cm: Height; spec: string; anchor: number };
+type Task = { job: string; cm: Height; spec: string; anchor: Height | null };
 function claim() {
-  // Start with the classic size. Only one sheet for a project may run at a time, including across processes.
+  // Reuse the earliest successful design for subsequent sizes. Legacy drafts may have several queued sheets.
   const task = one<Task>(
     `SELECT s.job,s.cm,j.spec,
- EXISTS(SELECT 1 FROM figurine_sheets a WHERE a.job=s.job AND a.cm=20 AND a.state='ready') AS anchor
+ (SELECT a.cm FROM figurine_sheets a WHERE a.job=s.job AND a.state='ready' ORDER BY a.started,a.cm LIMIT 1) AS anchor
  FROM figurine_sheets s JOIN figurine_jobs j ON j.id=s.job
  WHERE s.state='queued' AND j.created>? AND j.reference IS NULL AND NOT EXISTS
  (SELECT 1 FROM figurine_sheets b WHERE b.job=s.job AND b.state='running')
- ORDER BY j.created, (s.cm=20) DESC, s.cm LIMIT 1`,
+ ORDER BY j.created, s.cm LIMIT 1`,
     Date.now() - ttl,
   );
   if (!task) return;
@@ -27,16 +27,9 @@ async function generate({ job, cm, spec, anchor, started }: Task & { started: nu
     if (!enabled()) throw new ImageFailure("disabled");
     const design: Design = JSON.parse(spec);
     const images = design.angles.map(original);
-    if (anchor) images.push(filename(20));
+    if (anchor) images.push(filename(anchor));
     const side = process.env.PIJILO_IMAGE_SIZE?.trim() === "1024" ? 1024 : 2048;
-    await editPortrait(
-      folder(job),
-      images,
-      filename(cm),
-      turnaroundPrompt(design, cm, !!anchor),
-      process.env.PIJILO_IMAGE_MODEL?.trim() || "gpt-image-2",
-      side,
-    );
+    await editPortrait(folder(job), images, filename(cm), turnaroundPrompt(design, cm, anchor), "pijilo", side);
     run("UPDATE figurine_sheets SET state='ready' WHERE job=? AND cm=? AND state='running' AND started=?", job, cm, started);
   } catch (e) {
     const code = e instanceof ImageFailure ? e.code : "image";

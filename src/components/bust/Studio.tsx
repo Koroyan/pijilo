@@ -74,7 +74,7 @@ function Angle({ kind }: { kind: Slot }) {
 }
 
 // Typical step durations measured on real runs (Dec 2026): the first view ≈ 1.5 min, each other
-// view ≈ 3 min (gpt-image-2, high quality), Tripo H3.5 detailed ≈ 2.5 min plus uploads, assembly ≈ 10 s.
+// view ≈ 3 min (high quality, approximate), Tripo H3.5 detailed ≈ 2.5 min plus uploads, assembly ≈ 10 s.
 const TYPICAL = { front: 95_000, view: 185_000, model: 175_000, assemble: 15_000 };
 // Moves steadily to 85 % of a step in its typical time, then slows down and never completes it:
 // only the server finishing the step does.

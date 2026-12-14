@@ -19,6 +19,7 @@
     "test:bust": "node scripts/test-bust.mjs",
     "bust:stands": "node scripts/bust-stands.mjs",
     "test:string-art": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-string-art.mjs",
+    "test:lithophane": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-lithophane.mjs",
     "test:figurine": "node scripts/test-figurine.mjs"
   },
   "dependencies": {

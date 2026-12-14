@@ -7,7 +7,7 @@
 //
 // What the printer does (the technique of stringart3d.com, values measured on its P2S files):
 //   1. a rim, 12 layers of 0.2 mm, concentric lines (strong, no infill pattern);
-//   2. a pin 0.6 mm tall at every point, on the rim;
+//   2. pins 0.6 mm tall on the rim, with a concentric support rail outside them;
 //   3. at 200 °C with full fan, every line of the walk: it bonds the strand on the pin, rises ~2.3 mm
 //      and moves at 62 mm/s to the next pin with very little plastic, drawing a ~0.1 mm strand through
 //      the air, then comes down and bonds it on that pin;
@@ -51,13 +51,16 @@ const lines = sequence.length - 1;
 const layout = E.printLayout(shape, size, n);
 const P = layout.centres.length;
 check(lines >= 50, "no usable strand path");
-save("sequence.json", JSON.stringify({ kind: "print", shape, size, pins: P, preset: n, threadColor, sequence }));
+save(
+  "sequence.json",
+  JSON.stringify({ kind: "print", shape, size, pins: P, preset: n, threadColor, sequence, printRotation: 180, seam: "portrait-bottom" }),
+);
 
-// ---- 2. Geometry, in printer millimetres: bed centre (128, 128), picture top at the back. ----
+// ---- 2. Geometry, in printer millimetres: bed centre (128, 128), rotate the entire part 180° so the bottom of the portrait is at the back. ----
 const F = E.printFrame;
 const half = E.spanOf("print", size) / 2;
 const C = 128;
-const mm = ([x, y]) => [C + x * half, C - y * half];
+const mm = ([x, y]) => [C - x * half, C + y * half];
 // Use the very same launch points as the optimiser, without rounding a virtual pin index.
 const pin = layout.centres.map(mm);
 const launches = layout.launches.map(mm);
@@ -69,11 +72,39 @@ const { CrossSection: CS } = wasm;
 const area = (poly) => poly.reduce((a, [x0, y0], i) => a + x0 * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * y0, 0);
 const curve = new CS([area(outlinePts) < 0 ? [...outlinePts].reverse() : outlinePts], "NonZero");
 const outerEdge = F.band - F.pinIn; // the rim reaches this far outside the pin line
+// Manifold returns polygons with arbitrary first vertices, sometimes at opposite sides of the face.
+// Split the edge at the bottom centre of the upright artwork, even on a long straight square edge.
+function bottomSeam(poly) {
+  let end = -1,
+    highest = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i],
+      [x2, y2] = poly[(i + 1) % poly.length];
+    if (x1 <= C === x2 <= C) continue;
+    const y = y1 + ((C - x1) * (y2 - y1)) / (x2 - x1);
+    if (y > highest) {
+      highest = y;
+      end = i;
+    }
+  }
+  check(end >= 0 && highest > C, "rim seam missing");
+  const seam = [C, highest];
+  const rotated = [...poly.slice(end + 1), ...poly.slice(0, end + 1)];
+  return [seam, ...rotated.filter(([x, y]) => Math.hypot(x - C, y - highest) > 0.002)];
+}
+function atOffset(d) {
+  const paths = curve
+    .offset(d, "Round", 2, 96)
+    .simplify(0.01)
+    .toPolygons()
+    .filter((p) => p.length > 2);
+  check(paths.length === 1, "disconnected rim");
+  return bottomSeam(paths[0]);
+}
 /** Concentric loops covering the rim, outermost first, for a line width w. */
 function rimLoops(w) {
   const loops = [];
-  for (let d = outerEdge - w / 2; d >= -F.pinIn + w / 2 - 1e-6; d -= w)
-    for (const poly of curve.offset(d, "Round", 2, 96).simplify(0.01).toPolygons()) if (poly.length > 2) loops.push(poly);
+  for (let d = outerEdge - w / 2; d >= -F.pinIn + w / 2 - 1e-6; d -= w) loops.push(atOffset(d));
   return loops;
 }
 let minX = Infinity,
@@ -176,17 +207,25 @@ for (let i = 1; i <= 12; i++) {
     loop(poly, lz, i === 1 ? 0.5 : 0.42, 0.2, i === 1 ? 1800 : k === 0 ? 3600 : 7200);
   });
 }
-// 3b. Pins: a small solid dot per point, three layers.
-const pinLoop = (cx, cy) => Array.from({ length: 12 }, (_, k) => [cx + 0.3 * Math.cos((k * Math.PI) / 6), cy + 0.3 * Math.sin((k * Math.PI) / 6)]);
+// 3b. A narrow rail supports the cover above the outer rim. Leave the launches on the inside clear.
+// Previously the outermost cover line was laid in air 1 mm above the flat base.
+const rail = [7, 6, 5, 4, 3, 2].map((i) => atOffset(i * 0.42));
+const cover = [...rail, atOffset(0.42), atOffset(0)];
+const pinLoop = (cx, cy) =>
+  Array.from({ length: 12 }, (_, k) => [cx + 0.3 * Math.cos((k * Math.PI) / 6), cy + 0.3 * Math.sin((k * Math.PI) / 6)]);
 for (let i = 1; i <= 3; i++) {
   const lz = F.ring + i * 0.2;
   newLayer(lz, 0.2);
   out.push("; FEATURE: Outer wall", "; LINE_WIDTH: 0.42", "M204 S2000");
+  out.push("; PIJILO cover support");
+  for (const poly of rail) loop(poly, lz, 0.42, 0.2, 2700);
+  out.push("; PIJILO pins");
   for (const [px, py] of pin) {
     const poly = pinLoop(px, py);
     hop(poly[0][0], poly[0][1], lz, 0.35);
     const k = flow(0.42, 0.2);
-    for (let s = 1; s <= poly.length; s++) move(poly[s % 12][0], poly[s % 12][1], lz, Math.hypot(poly[s % 12][0] - x, poly[s % 12][1] - y) * k, 2400);
+    for (let s = 1; s <= poly.length; s++)
+      move(poly[s % 12][0], poly[s % 12][1], lz, Math.hypot(poly[s % 12][0] - x, poly[s % 12][1] - y) * k, 2400);
   }
 }
 // 3c. The strands.
@@ -250,23 +289,38 @@ for (let k = 1; k <= lines; k++) {
 // 3d. Cover rings over the pins, back at full temperature.
 retract();
 move(x, y, top + 3, 0, 3000);
-out.push("M104 S220 ; back to normal temperature for the cover rings", "M109 S220");
+// Move away from the final portrait strand before reheating. Prime over the supported edge.
+const [parkX, parkY] = cover[0][0];
+move(parkX, parkY, top + 3, 0, 9000);
+out.push("; PIJILO cover: portrait bottom, bed rotation 180", "M104 S220 ; back to normal temperature for the cover rings", "M109 S220");
 seconds += 20;
 // They stay in the last layer (no new layer change): the strands already rose to ~5.5 mm there, and a
-// later layer at 3.4 mm makes Bambu Studio's preview hang (it expects layers to climb).
+// later layer at 3.2 mm makes Bambu Studio's preview hang (it expects layers to climb).
 for (let i = 1; i <= 3; i++) {
-  const lz = top + 0.2 + i * 0.2;
+  const lz = top + i * 0.2;
   progress();
-  out.push(`; Z_HEIGHT: ${f3(lz)}`, "; FEATURE: Outer wall", "; LINE_WIDTH: 0.42", "M204 S5000");
-  // Hops between loops clear the strands (they stand up to ~5.5 mm).
-  loops.forEach((poly, k) => {
+  out.push(`; Z_HEIGHT: ${f3(lz)}`, "; FEATURE: Outer wall", "; LINE_WIDTH: 0.42", "M204 S1200");
+  // Start on the rail and settle onto the pins. Do not print unsupported paths inside the pin row.
+  cover.forEach((poly, k) => {
     if (k === 1) out.push("; FEATURE: Inner wall");
-    loop(poly, lz, 0.42, 0.2, k === 0 ? 3000 : 6600, top + 2.7 - lz);
+    out.push(`; PIJILO lock ${i} path ${k}`);
+    loop(poly, lz, 0.42, 0.2, i === 1 || k === 0 || k >= rail.length ? 1500 : 2400, 0.4);
   });
 }
+// Retract, wipe along the just-printed arc and lift straight up. Never drag the tail across the image.
+out.push("; PIJILO rim wipe");
 retract();
+let remaining = 2;
+for (const [px, py] of cover.at(-1).slice(1)) {
+  const d = Math.hypot(px - x, py - y);
+  const t = Math.min(1, remaining / d);
+  move(x + (px - x) * t, y + (py - y) * t, z, 0, 1500);
+  remaining -= d * t;
+  if (remaining < 0.001) break;
+}
+move(x, y, top + 3, 0, 1800);
 out.push("M106 S0", "M106 P2 S0");
-const maxZ = Math.max(z, top + 2.5 + 0.2);
+const maxZ = Math.max(z, top + 3.4);
 
 // ---- 4. Assemble with Bambu Studio's P2S start and end G-code. ----
 // Bambu writes LF line endings; a Windows checkout may turn the templates into CRLF.
@@ -344,10 +398,12 @@ async function render(S, plain = false) {
 }
 // Identical strand geometry, coverage and colour in the browser and production files.
 const rgb = E.printPreview(shape, size, n, sequence, threadColor === "white");
-const big = await sharp(rgb, { raw: { width: 1400, height: 1400, channels: 4 } }).png().toBuffer();
+const big = await sharp(rgb, { raw: { width: 1400, height: 1400, channels: 4 } })
+  .png()
+  .toBuffer();
 save("preview.png", big);
-const thumb = await sharp(big).resize(512).png().toBuffer();
-const small = await sharp(big).resize(128).png().toBuffer();
+const thumb = await sharp(big).rotate(180).resize(512).png().toBuffer();
+const small = await sharp(big).rotate(180).resize(128).png().toBuffer();
 const pick = await render(512, true);
 
 const projectConfig = JSON.parse(tpl("p2s-0.4-project.config"));
@@ -410,12 +466,14 @@ const text = [
   `PIJILO · ბეჭდვადი String Art · ${reference}`,
   `${size / 10} სმ · ${P} ქინძისთავი · ${lines} ძაფი · ≈ ${grams.toFixed(0)} გ PLA · ≈ ${time} (+ პრინტერის მომზადება)`,
   "",
+  "ფირფიტაზე პორტრეტი განზრახ 180°-ითაა შეტრიალებული. ჩარჩო პორტრეტის ქვედა ცენტრში იკეტება. მოხსნის შემდეგ მოაბრუნე.",
   "ბეჭდვა: Bambu Lab P2S, საქშენი 0.4 მმ, Textured PEI ფირფიტა.",
   `1. Bambu Studio-ში გახსენი string-art.gcode.3mf და დააჭირე Print plate (ან ჩაწერე ბარათზე). პარამეტრები უკვე ფაილშია.`,
   `2. ფილამენტი: ${threadColor === "white" ? "თეთრი" : "შავი"} PLA (Matte საუკეთესოა). AMS-ში ის სლოტი აირჩიე, სადაც ეს ფერი დევს.`,
   "3. ნუ შეცვლი ტემპერატურას და სიჩქარეს: ძაფები 200°C-ზე, სრული ვენტილატორით იჭიმება.",
   "4. დასრულების შემდეგ დაელოდე გაციებას, მერე ფირფიტა ნელა მოხარე და ჩარჩოთი აიღე (ძაფს ნუ მოქაჩავ).",
   "",
+  "The plate is rotated 180 degrees. The seam sits at the bottom centre of the upright portrait. Turn the part after removal.",
   "Print: Bambu Lab P2S, 0.4 mm nozzle, textured PEI plate.",
   "1. Open string-art.gcode.3mf in Bambu Studio and press Print plate (or copy it to the card). All settings are in the file.",
   `2. Filament: ${threadColor} PLA (matte is best). Pick the AMS slot that holds it.`,
@@ -433,6 +491,8 @@ console.log(
     minutes: Math.round(total / 60),
     parts: 1,
     files: ["string-art.gcode.3mf"],
+    printRotation: 180,
+    seam: "portrait-bottom",
     mm: [Math.round((maxX - minX) * 10) / 10, Math.round((maxY - minY) * 10) / 10, Math.round(maxZ * 10) / 10],
   }),
 );
