@@ -356,7 +356,10 @@ export function prepare(lum: Float32Array, adj: Adjust, subj?: Float32Array | nu
       // lighter than the features, which measured clearer on portraits.
       const light = sharp ** 1.6;
       let dark = adj.invert ? light : 1 - light;
-      dark += adj.detail * 0.45 * edge;
+      // Outlines drawn as extra thread: dark lines suit black thread (a sketch). With light thread they
+      // would draw bright rims round the eyes and the face, like an X-ray: there the local contrast
+      // above carries the features.
+      if (!adj.invert) dark += adj.detail * 0.45 * edge;
       // Focus: full strength on the faces (or the middle), fading smoothly away from them.
       let s: number;
       if (faces?.length) {

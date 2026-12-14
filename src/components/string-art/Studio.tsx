@@ -127,7 +127,9 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const objectUrl = useRef("");
   const latest = useRef<HTMLImageElement | null>(null);
-  const white = adj.invert;
+  // Thread colour, separate from `adj.invert` (which puts thread on the photo's light parts).
+  const [light, setLight] = useState(false);
+  const white = light;
   const metres = result && result.sequence.length > 1 ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
   // The order always matches what is on screen: only a walk for the current frame can be ordered.
   const current = !!result && result.shape === shape && result.pins === pinCount && result.size === size;
@@ -707,15 +709,34 @@ export function StringArtStudio({ locale, config, open, kind = "thread" }: { loc
                 <fieldset>
                   <legend>{print ? t("ფილამენტის ფერი", "Filament colour", "Цвет филамента") : t("ძაფი", "Thread", "Нить")}</legend>
                   <div className="b-choice">
-                    <button type="button" aria-pressed={!white} onClick={() => setAdj((a) => ({ ...a, invert: false }))}>
+                    <button
+                      type="button"
+                      aria-pressed={!white}
+                      onClick={() => {
+                        setLight(false);
+                        setAdj((a) => ({ ...a, invert: false }));
+                      }}
+                    >
                       <span className="sa-dot" style={{ background: "#151517" }} />
                       {t("შავი · ღია კედელზე", "Black · light wall", "Чёрная · светлая стена")}
                     </button>
-                    <button type="button" aria-pressed={white} onClick={() => setAdj((a) => ({ ...a, invert: true }))}>
+                    <button type="button" aria-pressed={white} onClick={() => setLight(true)}>
                       <span className="sa-dot" style={{ background: "#f4f4f0", boxShadow: "inset 0 0 0 1px #0003" }} />
                       {t("თეთრი · მუქ კედელზე", "White · dark wall", "Белая · тёмная стена")}
                     </button>
                   </div>
+                  {white && (
+                    <label className="b-check">
+                      <input type="checkbox" checked={adj.invert} onChange={(e) => setAdj((a) => ({ ...a, invert: e.target.checked }))} />
+                      <span>
+                        {t(
+                          "ნათელი სახე (ფოტოს ტონებით). ჩვეულებრივ თეთრი ძაფი იგივე ნახატს ხატავს, რასაც შავი, როგორც ცარცი დაფაზე: თმა და ნაკვთები ასე უკეთ იკითხება.",
+                          "Light face (the photo's own tones). By default white thread draws the same picture as black, like chalk on a board: hair and features read better that way.",
+                          "Светлое лицо (тона фото). Обычно белая нить рисует ту же картину, что и чёрная, как мел на доске: волосы и черты читаются лучше.",
+                        )}
+                      </span>
+                    </label>
+                  )}
                 </fieldset>
                 {!print && (
                   <fieldset>
