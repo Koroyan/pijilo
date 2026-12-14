@@ -6,7 +6,7 @@ import type { StringOrder } from "../string-art/notify";
 import { site } from "@/config/site";
 
 type Payload =
-  | { kind: "pop" }
+  | { kind: "pop" | "pijilo" }
   | { kind: "regular"; text: string }
   | { kind: "bust"; area: "regions" | "tbilisi"; notes: string }
   | Omit<StringOrder, "reference" | "name" | "phone" | "address">;
@@ -67,7 +67,7 @@ async function deliver(job: Job, part: SendPart) {
       p.kind === "regular"
         ? p.text
         : [
-            "🎁 <b>PIJILO Pop</b> · " + escapeHtml(item.variant),
+            "🎁 <b>" + escapeHtml(item.title) + "</b> · " + escapeHtml(item.variant),
             "მიწოდება: " + (shipping.variant === "regions" ? "რეგიონები" : "თბილისი") + " · " + shipping.lineTotal + " ₾",
             c.total === null ? "ფასი შეთანხმებით" : "ჯამი: " + c.total + " ₾",
             "",

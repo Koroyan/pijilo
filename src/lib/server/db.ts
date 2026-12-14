@@ -211,6 +211,21 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS request_messages ON request_telegram(state,due);
   `,
+  `
+  CREATE TABLE IF NOT EXISTS figurine_jobs(
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, spec TEXT NOT NULL, created INTEGER NOT NULL,
+    prices TEXT NOT NULL, manual INTEGER NOT NULL, selected INTEGER,
+    reference TEXT UNIQUE REFERENCES requests(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS figurine_owner ON figurine_jobs(owner,created);
+  CREATE TABLE IF NOT EXISTS figurine_sheets(
+    job TEXT NOT NULL REFERENCES figurine_jobs(id) ON DELETE CASCADE,
+    cm INTEGER NOT NULL CHECK(cm IN (15,20,25)), state TEXT NOT NULL DEFAULT 'queued',
+    started INTEGER, problem TEXT, PRIMARY KEY(job,cm)
+  );
+  CREATE INDEX IF NOT EXISTS figurine_queue ON figurine_sheets(state,job);
+  CREATE TABLE IF NOT EXISTS figurine_usage(day TEXT PRIMARY KEY,n INTEGER NOT NULL);
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

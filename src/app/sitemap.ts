@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     { path: "", priority: 1, freq: "weekly" as const },
     { path: "/custom-3d", priority: 0.9, freq: "weekly" as const },
+    { path: "/custom-3d/pijilo", priority: 0.9, freq: "weekly" as const },
     { path: "/custom-3d/pop", priority: 0.8, freq: "weekly" as const },
     { path: "/custom-3d/bust", priority: 0.8, freq: "weekly" as const },
     { path: "/custom-3d/string-art", priority: 0.8, freq: "weekly" as const },

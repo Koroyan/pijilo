@@ -1,8 +1,9 @@
-import { after, NextRequest, NextResponse } from "next/server";
-import { randomBytes, createHash } from "node:crypto";
+import { after, NextRequest } from "next/server";
+import { portraitSession } from "@/lib/server/portrait-session";
+import { randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
+import { normalizePhoto } from "@/lib/server/portrait-images";
 import { adminConfigured } from "@/lib/admin/auth";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { validPhone } from "@/lib/order-input";
@@ -12,26 +13,7 @@ import { drainPop } from "@/lib/pop/worker";
 import { drainTelegram } from "@/lib/server/request-telegram";
 
 export const runtime = "nodejs";
-const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff" };
-const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
-const error = (e: string, status = 400) => json({ error: e }, status);
-const cookie = "pj_pop";
-function session(req: NextRequest) {
-  const value = req.cookies.get(cookie)?.value ?? "";
-  const token = /^[0-9a-f]{64}$/.test(value) ? value : "";
-  const owner = createHash("sha256").update(token).digest("hex");
-  return { token, owner };
-}
-function setSession(req: NextRequest, res: NextResponse, token: string) {
-  res.cookies.set(cookie, token, {
-    httpOnly: true,
-    secure: req.nextUrl.protocol === "https:",
-    sameSite: "lax",
-    maxAge: ttl / 1000,
-    path: "/api/pop",
-  });
-  return res;
-}
+const { headers, json, error, session, setSession } = portraitSession("pj_pop","/api/pop",ttl);
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   const { owner, token } = session(req);
@@ -97,19 +79,7 @@ export async function POST(req: NextRequest) {
     try {
       await mkdir(dir, { recursive: true, mode: 0o700 });
       for (const [i, p] of photos.entries()) {
-        if (!(p instanceof File) || !p.size || p.size > 12 * 1024 * 1024) return error("photo");
-        const bytes = await p.arrayBuffer();
-        const jpg = await (async () => {
-          const src = sharp(Buffer.from(bytes), { limitInputPixels: 48_000_000 });
-          const meta = await src.metadata();
-          if (!["jpeg", "png", "webp"].includes(meta.format ?? "") || Math.min(meta.width, meta.height) < 300 || (meta.pages ?? 1) > 1) return;
-          return src
-            .rotate()
-            .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
-            .flatten({ background: "white" })
-            .jpeg({ quality: 94 })
-            .toBuffer();
-        })().catch(() => null);
+        const jpg = await normalizePhoto(p);
         if (!jpg) return error("photo");
         await writeFile(join(dir, photoName(i)), jpg, { mode: 0o600 });
       }

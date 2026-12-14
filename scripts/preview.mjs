@@ -28,6 +28,7 @@ const env = {
         TRIPO_API_KEY: "",
         TELEGRAM_CHAT_ID: "",
         POP_AI_ENABLED: "false",
+        PIJILO_AI_ENABLED: "false",
       }),
   FLITT_MERCHANT_ID: "",
   FLITT_TEST_MODE: "true",
@@ -44,6 +45,7 @@ console.log(
 );
 if (!studio || !process.env.ADMIN_PASSWORD) console.log("Admin password saved in", file);
 if (studio) {
+  console.log("PIJILO", url + "/ka/custom-3d/pijilo");
   console.log("PIJILO Pop", url + "/ka/custom-3d/pop");
   console.log(
     "OpenAI key",

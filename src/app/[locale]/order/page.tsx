@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { notFound } from "next/navigation";
 import { brandLogos } from "@/config/images";
 import { getDictionary } from "@/i18n";
@@ -52,6 +53,13 @@ export default async function OrderPage({ params }: { params: Promise<{ locale: 
               { label: dict.nav.order, href: `/${locale}/order` },
             ]}
           />
+          <a href={`/${locale}/custom-3d/pijilo`} className="mt-5 flex items-center gap-3 rounded-2xl bg-[#183d3d] px-4 py-4 text-sm font-semibold text-white sm:px-6 sm:text-base">
+            <Sparkles className="size-5 shrink-0" />
+            <span className="grow">
+              {{ ka: "შეკვეთამდე ნახე შენი პიჭილო ოთხივე მხრიდან · 15, 20 და 25 სმ", en: "Preview your PIJILO from four angles before ordering · 15, 20 and 25 cm", ru: "Посмотрите свою PIJILO с четырёх сторон до заказа · 15, 20 и 25 см" }[locale]}
+            </span>
+            <ArrowRight className="size-5 shrink-0" />
+          </a>
         </div>
         <OrderProvider>
           <OrderSection dict={dict} locale={locale} logo={mascot} standalone />

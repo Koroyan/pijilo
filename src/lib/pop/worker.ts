@@ -1,7 +1,5 @@
 import "server-only";
-import { readFile, writeFile, rename } from "node:fs/promises";
-import { join } from "node:path";
-import sharp from "sharp";
+import { editPortrait, ImageFailure } from "@/lib/server/portrait-images";
 import { one, run, tx } from "@/lib/server/db";
 import { folder, enabled, cleanup, type PopRow } from "./jobs";
 import { photoName, type PopSpec } from "./shared";
@@ -27,38 +25,11 @@ async function render(r: PopRow) {
       throw Error();
     }
     const s: PopSpec = JSON.parse(r.spec);
-    const form = new FormData();
-    for (let i = 0; i < s.photos; i++) {
-      const file = photoName(i);
-      const data = await readFile(join(folder(r.id), file));
-      form.append("image[]", new Blob([new Uint8Array(data)], { type: "image/jpeg" }), file);
-    }
-    form.set("model", process.env.POP_IMAGE_MODEL?.trim() || "gpt-image-2");
-    form.set("prompt", prompt(s));
-    form.set("quality", "high");
-    form.set("size", "1024x1024");
-    form.set("output_format", "png");
-    form.set("n", "1");
-    const res = await fetch("https://api.openai.com/v1/images/edits", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + process.env.OPENAI_API_KEY!.trim() },
-      body: form,
-      signal: AbortSignal.timeout(240000),
-      redirect: "error",
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      issue = res.status === 429 ? "busy" : res.status === 400 ? "rejected" : "image";
-      throw Error();
-    }
-    const b64 = (await res.json()).data?.[0]?.b64_json;
-    if (typeof b64 !== "string" || b64.length > 32_000_000) throw Error();
-    const bytes = await sharp(Buffer.from(b64, "base64"), { limitInputPixels: 8_000_000 }).png().toBuffer();
-    const path = join(folder(r.id), "preview.png");
-    await writeFile(path + ".part", bytes, { mode: 0o600 });
-    await rename(path + ".part", path);
+    const inputs = Array.from({ length: s.photos }, (_, i) => photoName(i));
+    await editPortrait(folder(r.id), inputs, "preview.png", prompt(s), process.env.POP_IMAGE_MODEL?.trim() || "gpt-image-2", 1024);
     run("UPDATE pop_jobs SET stage='ready' WHERE id=? AND stage='running'", r.id);
-  } catch {
+  } catch (error) {
+    if (error instanceof ImageFailure) issue = error.code;
     console.error("[pop] preview failed", r.id, issue);
     run("UPDATE pop_jobs SET stage='failed',problem=? WHERE id=? AND stage='running'", issue, r.id);
   }

@@ -12,4 +12,6 @@ export async function register() {
   startTelegramQueue();
   const { startPop } = await import("./lib/pop/worker");
   startPop();
+  const { startFigurines } = await import("./lib/figurine/worker");
+  startFigurines();
 }

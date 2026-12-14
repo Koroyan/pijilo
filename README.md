@@ -9,11 +9,11 @@ Built with Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Motion and Lucid
 
 Use Node.js 24 (the server uses node:sqlite).
 
-### PIJILO Pop and Telegram on port 3100
+### PIJILO figurines, Pop and Telegram on port 3100
 
 1. Install Node.js 24. Keep your current private `.env.local` and back up your existing `data/` folder when moving to a new checkout. For a fresh setup, copy `.env.example` to `.env.local` beside `package.json`.
 2. Set `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` there. Keep these variables server-side. A private chat needs to start the bot first. Run `npm run telegram:check` to check bot and chat access without posting a message.
-3. Run `START-STUDIO.cmd` on Windows. On other platforms run `npm ci` once and then `npm run studio`. Open [Personalized 3D](http://127.0.0.1:3100/ka/custom-3d) or [PIJILO Pop](http://127.0.0.1:3100/ka/custom-3d/pop). Use the same hostname throughout to keep your draft cookie.
+3. Run `START-STUDIO.cmd` on Windows. On other platforms run `npm ci` once and then `npm run studio`. Open [PIJILO four-view figurines](http://127.0.0.1:3100/ka/custom-3d/pijilo), [Personalized 3D](http://127.0.0.1:3100/ka/custom-3d) or [PIJILO Pop](http://127.0.0.1:3100/ka/custom-3d/pop). Use the same hostname throughout to keep your draft cookie.
 4. [Admin](http://127.0.0.1:3100/admin) uses `ADMIN_PASSWORD` or the local password in `data/local-password.txt` under the selected data directory. The Studio launcher binds to loopback, uses configured integrations and keeps card payments in test mode. Restart after editing settings. Only run one copy of the bot in polling mode.
 
 **Studio can create paid images and send real messages.** `START.cmd` remains an isolated demo on 3010. The preview launcher blanks OpenAI and Telegram credentials. On a hosted server set a strong admin password, persistent writable `DATA_DIR`, and the real HTTPS origin before building.
@@ -49,7 +49,20 @@ npm start
 
 ## Personalized 3D
 
-`/ka/custom-3d` (also `/en`, `/ru`) is the hub for everything made from the customer's own photo: PIJILO Pop (`/custom-3d/pop`), the 3D bust (`/custom-3d/bust`), String Art (`/custom-3d/string-art`) and the PIJILO figurine (`/order`). New products get a card there.
+`/ka/custom-3d` (also `/en`, `/ru`) is the hub for everything made from the customer's own photo: PIJILO Pop (`/custom-3d/pop`), the 3D bust (`/custom-3d/bust`), String Art (`/custom-3d/string-art`) and the PIJILO figurine (`/custom-3d/pijilo`). The original direct order form and shop cart remain available at `/{locale}/order`.
+
+## PIJILO figurines in four views
+
+![The Georgian PIJILO figurine studio](docs/PIJILO-Four-Views.webp)
+
+Open `/{locale}/custom-3d/pijilo` in Georgian, English or Russian. A front photo is required. The back and two profile photos are optional. Each slot accepts one JPG, PNG or WebP up to 12 MB with both sides at least 300 pixels. Choose one person or a couple together on one black base. Both people should appear in the couple’s front photo.
+
+The optional design comment goes to all three image requests. The server prompt in `src/lib/figurine/prompt.ts` keeps the studio’s 24/76 proportions, likeness, paintable shapes and FDM constraints. Each API call requests one square PNG with a 2 × 2 arrangement. The top row shows front and back. The lower row shows profiles facing left and right. The classic 20 cm design goes first and guides the 15 and 25 cm versions when available. A generated image can contain mistakes, particularly when side or rear references are missing. Review the result before sculpting or printing.
+
+- **Generation** uses the server’s `OPENAI_API_KEY`. The defaults are `PIJILO_IMAGE_MODEL=gpt-image-2`, high quality and `PIJILO_IMAGE_SIZE=2048`. The optional lower resolution is `1024`. Without a key or with `PIJILO_AI_ENABLED=false`, visitors can still request a figurine manually. The studio creates image references and does not call Tripo.
+- **Cost control** reserves three image attempts per project at submission. The default `PIJILO_DAILY_SHEETS=18` allows six complete sets per Tbilisi calendar day. Failed and interrupted attempts stay counted. Only failed sizes offer an explicit retry, costing one more slot. Refreshing a draft does not start another generation.
+- **Review and order** lets the customer switch sizes, inspect or download each sheet, and approve a single size. Catalog prices and current delivery fees are checked on the server. Couples follow the catalog's quote pricing. A `PJ-` request contains the selected PNG first, original references in angle order, the design comment, optional order notes and delivery details. Admin and Telegram receive the same selection. The browser can resume a draft for 24 hours.
+- **Testing** uses `npm run build` followed by `npm run test:figurine`. A fixture replaces OpenAI with a sample PNG and a loopback server captures Telegram calls. These tests exercise reference mapping, prompt and output settings, failed-size recovery, authorization, quotas, idempotency, order price and attachment selection. They do not evaluate the visual quality of a paid generation.
 
 ## PIJILO Pop
 

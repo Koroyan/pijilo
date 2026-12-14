@@ -1,0 +1,392 @@
+.fig-studio .b-stage {
+  scroll-margin-top: 85px;
+  top: 90px;
+}
+.fig-studio .b-picture {
+  aspect-ratio: 1;
+  background: #fffbf5;
+  border: 1px solid #eae4db;
+}
+.fig-studio .b-badge {
+  background: #183d3ded;
+}
+.fig-studio .b-steps {
+  margin-bottom: 22px;
+}
+.fig-studio .b-stack {
+  gap: 17px;
+}
+.fig-studio .b-form h1 {
+  margin-bottom: 10px;
+}
+.fig-studio .b-stack .fig-comment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--sage);
+  color: var(--pine);
+  font-size: 14px;
+  border-radius: 16px;
+  padding: 16px;
+}
+.fig-studio .b-caption {
+  margin-top: 13px;
+}
+.fig-studio .b-caption svg {
+  flex-shrink: 0;
+}
+.fig-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.fig-slot {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 9px;
+  color: #4b625c;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  min-height: 100px;
+  background: #fffdfb;
+  border-radius: 16px;
+  border: 1.5px dashed #a9b8b0;
+  overflow: hidden;
+  isolation: isolate;
+}
+.fig-slot:focus-within,
+.fig-slot:hover {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.fig-slot input,
+.fig-slot img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.fig-slot input {
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.fig-field {
+  position: relative;
+  min-width: 0;
+}
+.fig-field > button {
+  position: absolute;
+  right: -4px;
+  top: -5px;
+  z-index: 3;
+  background: var(--pine);
+  color: white;
+  padding: 6px;
+  border-radius: 50%;
+}
+.fig-field[data-filled="true"] .fig-slot {
+  border: 1px solid var(--pine);
+}
+.fig-field[data-filled="true"] .fig-slot span {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: center;
+  background: linear-gradient(transparent, #112822da);
+  color: white;
+  padding: 16px 1px 6px;
+}
+.fig-field[data-required="true"] label {
+  background: #e6f1ec;
+  color: var(--pine);
+  border-color: #386f60;
+}
+.fig-studio .fig-field > small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 5px 0;
+  font-size: 11px;
+  min-height: 28px;
+  color: var(--pine);
+  font-weight: 650;
+}
+.fig-count {
+  display: block;
+  text-align: right;
+}
+.fig-sizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  text-align: center;
+}
+.b-stage .fig-sizes {
+  margin-top: 16px;
+}
+.fig-sizes > * {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding: 12px 4px;
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  color: var(--pine);
+  background: #fffdfb;
+}
+.fig-sizes strong {
+  font-size: 17px;
+  font-weight: 750;
+}
+.fig-sizes span {
+  font-size: 13px;
+  font-weight: 550;
+}
+.fig-sizes small,
+.fig-retry,
+.fig-direct,
+.fig-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.fig-sizes button[aria-pressed="true"],
+.fig-refs button[aria-pressed="true"] {
+  background: var(--sage);
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+.fig-sizes button:hover,
+.fig-refs button:hover {
+  border-color: var(--pine);
+}
+.fig-progress {
+  position: absolute;
+  inset: auto 12px 12px;
+  background: #163b37ee;
+  color: #fff;
+  font-size: 14px;
+  border-radius: 14px;
+  padding: 12px;
+}
+.fig-spin {
+  animation: fig-spin 1.3s linear infinite;
+}
+@keyframes fig-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fig-spin {
+    animation: none;
+  }
+}
+.fig-zoom,
+.fig-close {
+  position: absolute;
+  right: 15px;
+  top: 15px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffffef;
+  box-shadow: 0 3px 12px #122e2521;
+}
+.fig-dialog {
+  margin: auto;
+  max-width: 95vw;
+  max-height: 95dvh;
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  overscroll-behavior: contain;
+}
+.fig-dialog::backdrop {
+  background: #112e28b8;
+}
+.fig-studio .fig-detail {
+  cursor: zoom-in;
+  width: min(93vw, 93dvh);
+  display: block;
+}
+.fig-studio .fig-detail[data-zoom="true"] {
+  width: min(2048px, 210vmax);
+  cursor: zoom-out;
+}
+.fig-detail img {
+  width: 100%;
+}
+.fig-close {
+  position: fixed;
+  right: 4vw;
+  top: 4dvh;
+  z-index: 2;
+}
+.fig-refs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.fig-refs button,
+.fig-refs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.fig-refs button {
+  padding: 3px;
+  min-height: 48px;
+  min-width: 48px;
+  border: 1px solid var(--edge);
+  background: white;
+  border-radius: 12px;
+}
+.fig-refs button:not(:has(img)) {
+  padding: 0 12px;
+}
+.fig-refs img {
+  height: 42px;
+  width: 42px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.fig-refs a {
+  margin-left: auto;
+  color: var(--pine);
+}
+.fig-link,
+.fig-direct,
+.fig-retry {
+  font-weight: 650;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--pine);
+}
+.fig-direct {
+  margin-top: 17px;
+}
+.fig-studio .b-check {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px) {
+  .fig-studio .b-stage {
+    display: flex;
+    flex-direction: column;
+  }
+  .fig-studio .b-caption {
+    order: 3;
+    margin-top: 9px;
+  }
+  .fig-studio .b-picture {
+    width: 100%;
+    max-width: 440px;
+    margin-inline: auto;
+  }
+  .fig-sizes > * {
+    padding-block: 8px;
+  }
+}
+@media (max-width: 540px) {
+  .fig-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 11px;
+  }
+  .fig-slot {
+    min-height: 90px;
+  }
+  .fig-studio .b-choice button {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .fig-studio .b-badge {
+    top: 8px;
+    left: 8px;
+  }
+  .fig-zoom {
+    width: 32px;
+    height: 32px;
+    right: 9px;
+    top: 9px;
+  }
+  .fig-sizes {
+    gap: 6px;
+  }
+  .fig-sizes strong {
+    font-size: 15px;
+  }
+  .fig-sizes span,
+  .fig-sizes small {
+    font-size: 11px;
+  }
+  .fig-studio .b-line strong {
+    font-size: 14px;
+  }
+  .fig-refs {
+    gap: 6px;
+  }
+  .fig-refs button {
+    min-height: 41px;
+    min-width: 41px;
+  }
+  .fig-refs img {
+    width: 33px;
+    height: 33px;
+  }
+  .fig-refs a {
+    font-size: 11px;
+  }
+  .fig-refs button:not(:has(img)) {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .fig-studio .b-steps li {
+    font-size: 11px;
+  }
+}
+
+/* Keep the controls clear of the customer's face, even on narrow displays. */
+.fig-studio .b-picture[data-review="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  aspect-ratio: auto;
+}
+.fig-studio .b-picture[data-review="true"] > img.proof {
+  grid-area: 2 / 1 / 3 / 3;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.fig-studio .b-picture[data-review="true"] .b-badge {
+  position: static;
+  grid-area: 1 / 1;
+  margin: 8px 15px;
+  justify-self: start;
+  background: transparent;
+  padding: 0;
+  color: var(--pine);
+  font-weight: 700;
+  font-size: 13px;
+}
+.fig-studio .b-picture[data-review="true"] .fig-zoom {
+  position: static;
+  grid-area: 1 / 2;
+  margin: 6px 12px;
+}

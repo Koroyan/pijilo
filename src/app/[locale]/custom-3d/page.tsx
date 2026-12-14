@@ -32,6 +32,17 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
   const products = [
     {
+      href: `/${locale}/custom-3d/pijilo`,
+      img: "/pijilo/four-views.webp",
+      badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
+      title: t("PIJILO ფიგურა", "PIJILO figurine", "Фигурка PIJILO"),
+      text: t(
+        "ატვირთე ფოტო და შეადარე 15, 20 და 25 სმ-იანი პიჭილოები. თითოეულ სურათზე ფიგურას ოთხივე მხრიდან ნახავ.",
+        "Upload a photo to compare 15, 20 and 25 cm figurines. Each image shows all four views.",
+        "Загрузите фото и сравните фигурки 15, 20 и 25 см. На каждом изображении все четыре ракурса.",
+      ),
+    },
+    {
       href: `/${locale}/custom-3d/pop`,
       img: "/pop/couple.webp",
       badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
@@ -73,17 +84,6 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
         "შენი ფოტო ათასობით წვრილ ძაფად, რომლებსაც 3D პრინტერი თვითონ ჭიმავს ქინძისთავებს შორის. ერთი ნაწილი, 25 სმ-მდე.",
         "Your photo in thousands of fine strands that the 3D printer stretches between pins itself. One piece, up to 25 cm.",
         "Ваше фото тысячами тонких нитей, которые 3D-принтер сам натягивает между штифтами. Одна деталь до 25 см.",
-      ),
-    },
-    {
-      href: `/${locale}/order`,
-      img: "/samples/model.webp",
-      badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
-      title: t("PIJILO ფიგურა", "PIJILO figurine", "Фигурка PIJILO"),
-      text: t(
-        "მთელი ტანის ფიგურა შენი ფოტოს მიხედვით, საჩუქრად ან სამახსოვროდ.",
-        "A full-figure figurine made from your photo, as a gift or a keepsake.",
-        "Фигурка в полный рост по вашему фото, в подарок или на память.",
       ),
     },
   ];
