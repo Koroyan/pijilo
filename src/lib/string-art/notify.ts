@@ -43,25 +43,13 @@ const FRAME: Record<string, string> = {
 };
 const FILE_LIMIT = 49 * 1024 * 1024;
 
-async function attempt(what: string, run: () => Promise<unknown>, tries = 2) {
-  for (let i = 1; i <= tries; i++) {
-    try {
-      await run();
-      return true;
-    } catch (error) {
-      console.error(`[string-art] telegram ${what} (${i}/${tries}):`, (error as Error).message.replace(/bot\d+:[\w-]+/g, "bot…"));
-      if (i < tries) await new Promise((r) => setTimeout(r, 4000));
-    }
-  }
-  return false;
-}
 const sizeOf = (file: string) =>
   stat(file).then(
     (s) => s.size,
     () => 0,
   );
 
-export async function notifyStringArt(o: StringOrder) {
+export async function notifyStringArt(o: StringOrder, attempt: import("../server/request-telegram").SendPart) {
   if (!telegramConfigured()) return;
   const chat = ownerChat();
   const dir = folder(o.reference);

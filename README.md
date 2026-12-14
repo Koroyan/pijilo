@@ -9,6 +9,15 @@ Built with Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Motion and Lucid
 
 Use Node.js 24 (the server uses node:sqlite).
 
+### PIJILO Pop and Telegram on port 3100
+
+1. Install Node.js 24. Keep your current private `.env.local` and back up your existing `data/` folder when moving to a new checkout. For a fresh setup, copy `.env.example` to `.env.local` beside `package.json`.
+2. Set `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` there. Keep these variables server-side. A private chat needs to start the bot first. Run `npm run telegram:check` to check bot and chat access without posting a message.
+3. Run `START-STUDIO.cmd` on Windows. On other platforms run `npm ci` once and then `npm run studio`. Open [Personalized 3D](http://127.0.0.1:3100/ka/custom-3d) or [PIJILO Pop](http://127.0.0.1:3100/ka/custom-3d/pop). Use the same hostname throughout to keep your draft cookie.
+4. [Admin](http://127.0.0.1:3100/admin) uses `ADMIN_PASSWORD` or the local password in `data/local-password.txt` under the selected data directory. The Studio launcher binds to loopback, uses configured integrations and keeps card payments in test mode. Restart after editing settings. Only run one copy of the bot in polling mode.
+
+**Studio can create paid images and send real messages.** `START.cmd` remains an isolated demo on 3010. The preview launcher blanks OpenAI and Telegram credentials. On a hosted server set a strong admin password, persistent writable `DATA_DIR`, and the real HTTPS origin before building.
+
 ### Local preview on Windows
 
 Extract a clean checkout, install Node.js 24 and run `START.cmd`. The first run installs packages.
@@ -40,7 +49,21 @@ npm start
 
 ## Personalized 3D
 
-`/ka/custom-3d` (also `/en`, `/ru`) is the hub for everything made from the customer's own photo: the 3D bust (`/custom-3d/bust`), String Art (`/custom-3d/string-art`) and the PIJILO figurine (`/order`). New products get a card there.
+`/ka/custom-3d` (also `/en`, `/ru`) is the hub for everything made from the customer's own photo: PIJILO Pop (`/custom-3d/pop`), the 3D bust (`/custom-3d/bust`), String Art (`/custom-3d/string-art`) and the PIJILO figurine (`/order`). New products get a card there.
+
+## PIJILO Pop
+
+![PIJILO Pop studio in Georgian](docs/PIJILO-Pop.webp)
+
+The customer submits one to three JPG, PNG or WebP photos, up to 12 MB each, at least 300 pixels on the shorter side. A couple shares one base. The studio accepts optional pose, outfit and inscription notes. The server rotates the photos, removes metadata and sends them to OpenAI with the design instructions only after consent. The result is one square, high-quality image preview. Print preparation follows studio approval. The Pop flow does not call Tripo or collect a payment.
+
+- `POP_IMAGE_MODEL` defaults to `gpt-image-2`. With an API key, automatic previews are enabled unless `POP_AI_ENABLED=false`. Without image generation, a clearly labelled photo quote is available.
+- `POP_DAILY_PREVIEWS` defaults to 20 attempts across the whole site per Tbilisi day. A request counts when it enters the queue. The server avoids repeating a possibly billed call after interruption. Unsubmitted drafts expire in 24 hours. A refresh in the same browser restores progress.
+- Set optional prices in GEL per finished piece. For example, `POP_PRICE_2_150` is the full price for a couple on one base, 15 cm tall, excluding delivery. Empty prices mean quote on request. Shipping uses the admin rates.
+- Orders appear under **Admin → Figurine requests** with a `POP-` number, the approved image first, the original references, contact details, notes and delivery. Back up the SQLite database and uploads together.
+- Every new personalized request has a Telegram delivery status in the admin detail view. Text, albums and documents are tracked separately. Network failures and temporary limits are retried up to three times after the first attempt. Completed parts are skipped. A process interruption between remote acceptance and local confirmation can still duplicate a message. Use the order number to reconcile it.
+- If delivery is marked failed or unconfigured, correct the credentials, start the bot or grant access, restart the server, then send the remaining parts from the request page. No historical backlog is broadcast when credentials are first supplied.
+- Run `npm run build`, `npm run lint` and `npm run test:pop`. Tests use a temporary database, an intercepted image response and a loopback Telegram server. They cover duplicate submissions, private images, server prices, consent, budgets, disabled AI, rate limits, restart recovery and permanent delivery failures.
 
 ## String Art Studio v2
 
@@ -183,7 +206,7 @@ The 15% discount for two figurines is ready but **off**. Set `promotion.enabled:
 1. In Telegram, open **@BotFather**, send `/newbot`, and pick a name, e.g. "PIJILO Orders".
 2. Copy the token it gives you and paste it after `TELEGRAM_BOT_TOKEN=` in **`.env.local`** (project root).
 3. Open your new bot in Telegram and press **Start**, or send "hi".
-4. Run `npm run telegram:setup`. It saves your chat ID to `.env.local` and sends you a test message.
+4. Enter the intended `TELEGRAM_CHAT_ID` in `.env.local` and run `npm run telegram:check` to verify access. Use `npm run telegram:setup` to send a real test to this chat. With no configured ID, setup requires confirmation of a single candidate chat and saves the ID only after a successful test.
 5. Restart the site (`npm run dev`, or `npm run build && npm start`).
 6. On the server, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to the host's environment variables, then redeploy.
 

@@ -5,13 +5,13 @@ import "server-only";
  * admin panel), and the same bot answers the owner's commands (see lib/server/bot.ts).
  * Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (see .env.example / README).
  */
-export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim() && ownerChat());
 
 /** The owner's chat (private chat or a group) — the only one the bot sends to and answers. */
 export const ownerChat = () => (process.env.TELEGRAM_CHAT_ID ?? "").trim();
 
 // TELEGRAM_API_URL: optional, for a self-hosted Bot API server (or a local stand-in while testing).
-const api = (method: string) => `${(process.env.TELEGRAM_API_URL || "https://api.telegram.org").replace(/\/$/, "")}/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`;
+const api = (method: string) => `${(process.env.TELEGRAM_API_URL || "https://api.telegram.org").replace(/\/$/, "")}/bot${process.env.TELEGRAM_BOT_TOKEN?.trim()}/${method}`;
 
 export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -32,9 +32,12 @@ export async function telegram<T = unknown>(method: string, body: FormData | Rec
     headers: isForm ? undefined : { "content-type": "application/json" },
     body: isForm ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
+    redirect: "error",
   });
-  const data = (await res.json().catch(() => null)) as { ok?: boolean; description?: string; result?: T } | null;
-  if (!res.ok || !data?.ok) throw new Error(`Telegram ${method}: ${data?.description ?? res.status}`);
+  const data = (await res.json().catch(() => null)) as { ok?: boolean; description?: string; result?: T; error_code?: number; parameters?: {retry_after?:number} } | null;
+  if (!res.ok || !data?.ok) throw Object.assign(new Error(`Telegram ${method}: ${data?.description ?? res.status}`),{
+    telegramCode: data?.error_code ?? res.status, retryAfter: data?.parameters?.retry_after
+  });
   return data.result as T;
 }
 
@@ -51,7 +54,7 @@ export async function sendOrderToTelegram(text: string, photos: File[], buttons?
       form.set("parse_mode", "HTML");
     }
     form.set("photo", photos[0], photos[0].name || "photo-1.jpg");
-    await telegram("sendPhoto", form);
+    await telegram("sendPhoto", form, 90_000);
   } else if (photos.length > 1) {
     // An album needs 2–10 items; a caption on the first one is shown for the whole album.
     const form = new FormData();
@@ -67,7 +70,7 @@ export async function sendOrderToTelegram(text: string, photos: File[], buttons?
       ),
     );
     photos.forEach((file, i) => form.set(`photo${i}`, file, file.name || `photo-${i + 1}.jpg`));
-    await telegram("sendMediaGroup", form);
+    await telegram("sendMediaGroup", form, 90_000);
   }
 
   if (photos.length === 0 || !textFitsCaption) {

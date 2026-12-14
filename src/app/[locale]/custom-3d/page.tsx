@@ -14,9 +14,9 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/custom-3
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const description = {
-    ka: "პერსონალური საჩუქრები შენი ფოტოდან: 3D ბიუსტი, String Art და PIJILO ფიგურა.",
-    en: "Personal gifts made from your photo: a 3D bust, String Art and a PIJILO figurine.",
-    ru: "Персональные подарки по вашему фото: 3D-бюст, String Art и фигурка PIJILO.",
+    ka: "პერსონალური საჩუქრები შენი ფოტოდან: PIJILO Pop, 3D ბიუსტი, String Art და PIJILO ფიგურა.",
+    en: "Personal gifts made from your photo: PIJILO Pop, a 3D bust, String Art and a PIJILO figurine.",
+    ru: "Персональные подарки по вашему фото: PIJILO Pop, 3D-бюст, String Art и фигурка PIJILO.",
   }[locale];
   return {
     title: "Personalized 3D · PIJILO",
@@ -31,6 +31,17 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
   const dict = getDictionary(locale);
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
   const products = [
+    {
+      href: `/${locale}/custom-3d/pop`,
+      img: "/pop/couple.webp",
+      badge: t("AI ნიმუში", "AI example", "Пример ИИ"),
+      title: "PIJILO Pop",
+      text: t(
+        "Funko Pop-ის სტილის ფიგურა შენი ფოტოდან. ნახე AI ესკიზი და შეუკვეთე ერთი ფიგურა ან წყვილი ერთ სადგამზე.",
+        "A Funko Pop–style figure from your photo. Preview and order a single figure or a couple together on one base.",
+        "Фигурка в стиле Funko Pop по фото. Посмотрите ИИ-эскиз и закажите одну фигурку или пару на общей подставке.",
+      ),
+    },
     {
       href: `/${locale}/custom-3d/bust`,
       img: "/bust/single.webp",

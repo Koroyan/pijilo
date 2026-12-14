@@ -29,7 +29,7 @@ export const MONTHLY_HOUR = 10;
 const UPDATES = ["message", "callback_query"];
 
 /** Proves that a request to /api/telegram comes from Telegram (webhook) or from this server (polling, timers). */
-export const botSecret = () => createHmac("sha256", process.env.TELEGRAM_BOT_TOKEN ?? "").update("pijilo/telegram-webhook").digest("hex");
+export const botSecret = () => createHmac("sha256", process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "").update("pijilo/telegram-webhook").digest("hex");
 
 export type BotState = {
   /** webhook = the live site receives messages; polling = this computer fetches them; elsewhere = another copy (the live site) answers. */
@@ -61,11 +61,12 @@ class TelegramError extends Error {
 
 async function tg<T>(method: string, body: Record<string, unknown>, timeoutMs = 20_000): Promise<T> {
   const base = (process.env.TELEGRAM_API_URL || "https://api.telegram.org").replace(/\/$/, "");
-  const res = await fetch(`${base}/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
+  const res = await fetch(`${base}/bot${process.env.TELEGRAM_BOT_TOKEN?.trim()}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
+    redirect: "error",
   });
   const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: T; description?: string; error_code?: number } | null;
   if (!data?.ok) throw new TelegramError(clean(data?.description ?? `HTTP ${res.status}`), data?.error_code ?? res.status);
@@ -217,7 +218,7 @@ export async function webhookProblem(): Promise<string | null> {
 
 /** Starts the bot once per server process (nothing happens without TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID). */
 export function startBot() {
-  if (g.__pjBot || !process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
+  if (g.__pjBot || !process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) return;
   const live = site.url.startsWith("https://");
   g.__pjBot = { mode: live ? "webhook" : "polling", error: null, lastUpdate: null };
   console.log(live ? `[bot] Telegram commands: webhook ${site.url}/api/telegram + summaries` : "[bot] Telegram commands: polling (local)");

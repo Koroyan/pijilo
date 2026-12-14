@@ -1,3 +1,4 @@
+import { RequestDelivery } from "@/components/admin/RequestDelivery";
 import { BustFiles } from "@/components/admin/BustFiles";
 import { StringArtFiles } from "@/components/admin/StringArtFiles";
 import { requireAdmin } from "@/lib/admin/auth";
@@ -45,6 +46,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
                   <a key={p} href={`/admin/media/${p}`} target="_blank" rel="noreferrer" className="group relative block overflow-hidden rounded-xl bg-canvas">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/admin/media/${p}`} alt="" className="aspect-square w-full object-cover transition-transform group-hover:scale-105" />
+                    {p.startsWith("pop/") && p.endsWith("/preview.png") && <span className="absolute left-2 bottom-2 rounded bg-white/95 px-2 py-1 text-xs">დადასტურებული ესკიზი</span>}
                     <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-white/90 text-ink opacity-0 transition-opacity group-hover:opacity-100">
                       <Download className="size-4" />
                     </span>
@@ -75,6 +77,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         </div>
 
         <div className="space-y-3">
+          <RequestDelivery reference={r.id} />
           <Card title="კონტაქტი">
             <div className="space-y-3 text-[14px]">
               <p className="text-[15px] font-bold">{r.name}</p>

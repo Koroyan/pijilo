@@ -103,7 +103,7 @@ const exists = (file: string) =>
     () => 0,
   );
 
-export async function notifyBustOrder(c: BustContact) {
+export async function notifyBustOrder(c: BustContact, attempt: import("../server/request-telegram").SendPart) {
   if (!telegramConfigured()) return;
   const r = one<Row>("SELECT * FROM bust_jobs WHERE reference=?", c.reference);
   if (!r) return;

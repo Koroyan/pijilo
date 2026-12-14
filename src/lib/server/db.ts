@@ -195,6 +195,22 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS string_art_work ON string_art_jobs(state, due);
   `,
+  `
+  CREATE TABLE IF NOT EXISTS pop_jobs (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, created INTEGER NOT NULL,
+    started INTEGER, spec TEXT NOT NULL, price REAL, stage TEXT NOT NULL,
+    reference TEXT UNIQUE REFERENCES requests(id) ON DELETE CASCADE, problem TEXT
+  );
+  CREATE INDEX IF NOT EXISTS pop_owner ON pop_jobs(owner,created);
+  CREATE INDEX IF NOT EXISTS pop_queue ON pop_jobs(stage,created);
+  CREATE TABLE IF NOT EXISTS pop_usage(day TEXT PRIMARY KEY, n INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS request_telegram (
+    reference TEXT PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL, state TEXT NOT NULL, done TEXT NOT NULL DEFAULT '[]',
+    attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, problem TEXT
+  );
+  CREATE INDEX IF NOT EXISTS request_messages ON request_telegram(state,due);
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

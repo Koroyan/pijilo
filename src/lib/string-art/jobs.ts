@@ -4,14 +4,15 @@ import { promisify } from "node:util";
 import { writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { one, run, tx } from "@/lib/server/db";
-import { notifyStringArt, type StringOrder } from "./notify";
+import type { StringOrder } from "./notify";
+import { enqueueTelegram, drainTelegram } from "@/lib/server/request-telegram";
 import { folder, isReference } from "./server";
 
 const exec = promisify(execFile);
 const state = globalThis as typeof globalThis & { __artTimer?: NodeJS.Timeout; __artRunning?: boolean };
 type Job = { reference: string; payload: string; attempts: number };
 type Payload = Omit<StringOrder, "name" | "phone" | "address" | "reference" | "summary" | "problem"> & { density: number; preset: number };
-type Customer = Pick<StringOrder, "name" | "phone" | "address">;
+
 
 // Inserted in the same transaction as the request. Contact details stay in the request.
 export function enqueue(reference: string, submission: string, payload: Payload) {
@@ -75,13 +76,13 @@ async function processNext() {
     problem = "ფაილები ვერ მომზადდა. შეკვეთა შენახულია. ხელახლა სცადე ადმინიდან.";
     await writeFile(join(dir, "problem.txt"), problem).catch(() => {});
   }
-  if (!run("UPDATE string_art_jobs SET state=?,due=0 WHERE reference=? AND due=?", summary ? "ready" : "failed", reference, lease).changes)
+  const queued = tx(() => {
+    if (!run("UPDATE string_art_jobs SET state=?,due=0 WHERE reference=? AND due=?", summary ? "ready" : "failed", reference, lease).changes)
+      return false;
+    enqueueTelegram(reference, { ...opts, summary, problem });
     return true;
-  const customer = one<Customer>("SELECT name,phone,address FROM requests WHERE id=?", reference);
-  if (customer)
-    await notifyStringArt({ ...opts, ...customer, reference, summary, problem }).catch(() =>
-      console.error("[string-art] notification failed", reference),
-    );
+  });
+  if (queued) await drainTelegram();
   return true;
 }
 

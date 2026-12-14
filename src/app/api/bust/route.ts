@@ -9,7 +9,7 @@ import { run } from "@/lib/server/db";
 import { validPhone } from "@/lib/order-input";
 import { bases, colors, heights, namePattern, slots, type Spec, type Filament } from "@/lib/bust/shared";
 import { folder, recent, jobById, createJob, placeOrder, removeDraft, toJob, enabled } from "@/lib/bust/jobs";
-import { notifyBustOrder } from "@/lib/bust/notify";
+import { drainTelegram } from "@/lib/server/request-telegram";
 
 export const runtime = "nodejs";
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff" };
@@ -210,9 +210,9 @@ export async function POST(req: NextRequest) {
   )
     return error("fields");
   if (!["ready", "manual", "failed"].includes(r.stage)) return error("stage", 409);
-  const { reference, fresh } = placeOrder(r.id, r.owner, name, phone, address, area as "tbilisi" | "regions", color, notes);
+  const { fresh } = placeOrder(r.id, r.owner, name, phone, address, area as "tbilisi" | "regions", color, notes);
   // Details, photos and the print-ready STL go to the owner's Telegram after the response,
   // so the customer never waits for a large upload.
-  if (fresh) after(() => notifyBustOrder({ reference, name, phone, address, area: area as "tbilisi" | "regions", notes }));
+  if (fresh) after(drainTelegram);
   return json({ job: toJob(jobById(r.id)!) });
 }

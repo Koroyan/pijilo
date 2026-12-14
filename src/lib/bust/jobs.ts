@@ -1,4 +1,5 @@
 import "server-only";
+import { enqueueTelegram } from "@/lib/server/request-telegram";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { rm } from "node:fs/promises";
@@ -170,6 +171,7 @@ export function placeOrder(
       spec.locale,
     );
     run("UPDATE bust_jobs SET reference=?,spec=? WHERE id=?", reference, JSON.stringify(spec), id);
+    enqueueTelegram(reference, { kind: "bust", area, notes });
     return { reference, fresh: true };
   });
 }

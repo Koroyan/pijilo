@@ -1,9 +1,9 @@
 import { MAX_PHOTOS, PHOTO_BYTES, validPhone } from "@/lib/order-input";
 import { isImageFile } from "@/lib/server/uploads";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { parseCart, priceCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
-import { adminLink } from "@/lib/server/notify";
+import { drainTelegram } from "@/lib/server/request-telegram";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { saveRequest } from "@/lib/server/requests";
 import { escapeHtml, sendOrderToTelegram, telegramConfigured } from "@/lib/telegram";
@@ -135,21 +135,18 @@ export async function POST(request: Request) {
     hasQuote: cart.hasQuote,
     locale,
     photos,
+    notification: lines.join("\n"),
   });
-
-  // 2) Telegram notification with the photos.
-  if (!telegramConfigured()) {
-    return saved ? NextResponse.json({ ok: true, reference: saved }) : NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+  if(saved){
+    after(drainTelegram);
+    return NextResponse.json({ok:true, reference:saved});
   }
+  // Last resort if writing the order to local storage failed.
+  if (!telegramConfigured()) return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
   try {
-    const text = [saved ? `№ <code>${saved}</code>` : null, ...lines, saved ? adminLink(`/admin/requests/${encodeURIComponent(saved)}`) : null]
-      .filter(Boolean)
-      .join("\n");
-    await sendOrderToTelegram(text, photos);
-    return NextResponse.json({ ok: true, reference: saved });
-  } catch (error) {
-    console.error("[order] telegram delivery failed:", (error as Error).message);
-    // Saved in the admin panel — the customer's order is not lost.
-    return saved ? NextResponse.json({ ok: true, reference: saved }) : NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 502 });
+    await sendOrderToTelegram(lines.join("\n"), photos);
+    return NextResponse.json({ ok: true, reference: null });
+  } catch {
+    return NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 502 });
   }
 }

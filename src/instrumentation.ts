@@ -8,4 +8,8 @@ export async function register() {
   startBustWorker();
   const { startStringArt } = await import("./lib/string-art/jobs");
   startStringArt();
+  const { startTelegramQueue } = await import("./lib/server/request-telegram");
+  startTelegramQueue();
+  const { startPop } = await import("./lib/pop/worker");
+  startPop();
 }

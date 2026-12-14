@@ -1,74 +1,60 @@
-// Connects the order form to your Telegram.
-// Usage: put TELEGRAM_BOT_TOKEN in .env.local, send any message to your bot, then run:
-//   npm run telegram:setup
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { resolve } from "node:path";
-
-const envPath = resolve(process.cwd(), ".env.local");
-const env = existsSync(envPath) ? readFileSync(envPath, "utf8") : "";
-const get = (key) => env.match(new RegExp(`^${key}=(.*)$`, "m"))?.[1]?.trim().replace(/^["']|["']$/g, "") ?? "";
-
-async function main() {
-const token = get("TELEGRAM_BOT_TOKEN");
-if (!token) {
-  console.log("\n✋ TELEGRAM_BOT_TOKEN is empty in .env.local");
-  console.log("   Telegram → @BotFather → /newbot → copy the token → paste it after TELEGRAM_BOT_TOKEN= in .env.local\n");
-  process.exitCode = 1;
-  return;
-}
-
-const call = async (method, body) => {
-  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: body ? "POST" : "GET",
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+// npm run telegram:check is read-only. npm run telegram:setup explicitly sends a test to the configured destination.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+const path = ".env.local";
+const file = existsSync(path) ? readFileSync(path, "utf8") : "";
+const env = { ...parseEnv(file), ...process.env };
+const token = env.TELEGRAM_BOT_TOKEN?.trim();
+const destination = env.TELEGRAM_CHAT_ID?.trim();
+const check = process.argv.includes("--check");
+const base = (env.TELEGRAM_API_URL || "https://api.telegram.org").replace(/\/$/, "");
+async function call(method, body = {}) {
+  const res = await fetch(base + "/bot" + token + "/" + method, {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "content-type": "application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
   });
-  return res.json();
-};
-
-const me = await call("getMe");
-if (!me.ok) {
-  console.log("\n❌ Telegram did not accept this token. Copy it again from @BotFather.\n");
+  const data = await res.json();
+  if (!data.ok) throw Error("Telegram " + method + " (" + res.status + ")");
+  return data.result;
+}
+async function main() {
+  if (!token) throw Error("Set TELEGRAM_BOT_TOKEN in .env.local");
+  const bot = await call("getMe");
+  console.log("Bot connected @" + bot.username);
+  let target = destination;
+  if (!target) {
+    if (check) throw Error("Set TELEGRAM_CHAT_ID. Send /start in your bot chat first.");
+    const updates = await call("getUpdates");
+    const choices = new Set(updates.map((u) => u.message?.chat?.id ?? u.channel_post?.chat?.id).filter(Boolean));
+    if (choices.size !== 1) throw Error("Send /start to the bot, then set TELEGRAM_CHAT_ID explicitly. No chat was selected.");
+    target = String([...choices][0]);
+    // Do not route customer information to a stranger who happened to contact the bot.
+    const { createInterface } = await import("node:readline/promises");
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      const answer = await rl.question("Type your intended chat ID to confirm " + target + " or press Enter to cancel: ");
+      if (answer.trim() !== target) throw Error("Cancelled. No changes.");
+    } finally {
+      rl.close();
+    }
+  }
+  const chat = await call("getChat", { chat_id: target });
+  if (!chat?.id) throw Error("Cannot access the destination chat.");
+  console.log("Chat accessible. Check bot posting permissions if delivery fails.");
+  if (check) return;
+  await call("sendMessage", { chat_id: target, text: "✅ PIJILO — შეკვეთების ბოტი დაკავშირებულია!" });
+  if (!destination) {
+    const next = /^TELEGRAM_CHAT_ID=.*$/m.test(file)
+      ? file.replace(/^TELEGRAM_CHAT_ID=.*$/m, "TELEGRAM_CHAT_ID=" + target)
+      : file.trimEnd() + "\nTELEGRAM_CHAT_ID=" + target + "\n";
+    writeFileSync(path, next, { mode: 0o600 });
+  }
+  console.log("Test sent. Restart PIJILO after changing .env.local.");
+}
+main().catch((e) => {
+  console.error(/^(Set |Telegram |Cannot |Send |Cancelled)/.test(e.message) ? e.message : "Telegram is unreachable. Check network access.");
   process.exitCode = 1;
-  return;
-}
-console.log(`\n✅ Bot found: @${me.result.username}`);
-
-const updates = await call("getUpdates");
-if (!updates.ok) {
-  // The running site reads the bot's messages itself (bot commands).
-  console.log(`\n✋ Telegram: ${updates.description}`);
-  console.log("   Send /start to the bot from the chat you want — the running site's bot replies with that chat's ID —");
-  console.log("   then put it after TELEGRAM_CHAT_ID= in .env.local (or stop the site and run this again).\n");
-  process.exitCode = 1;
-  return;
-}
-const chats = new Map();
-for (const u of updates.result ?? []) {
-  const chat = (u.message ?? u.edited_message ?? u.channel_post ?? u.my_chat_member)?.chat;
-  if (chat) chats.set(chat.id, chat);
-}
-
-if (chats.size === 0) {
-  console.log(`\n✋ No messages yet. Open https://t.me/${me.result.username} in Telegram, press Start / send "hi", then run this again.`);
-  console.log("   (If the site is running, it may have read the message already — stop the site first.)\n");
-  process.exitCode = 1;
-  return;
-}
-
-const chat = [...chats.values()].at(-1);
-const label = chat.title ?? [chat.first_name, chat.last_name].filter(Boolean).join(" ") ?? chat.username;
-const next = /^TELEGRAM_CHAT_ID=.*$/m.test(env)
-  ? env.replace(/^TELEGRAM_CHAT_ID=.*$/m, `TELEGRAM_CHAT_ID=${chat.id}`)
-  : `${env.trimEnd()}\nTELEGRAM_CHAT_ID=${chat.id}\n`;
-writeFileSync(envPath, next);
-console.log(`✅ Orders will go to: ${label} (chat ${chat.id}) — saved to .env.local`);
-
-const test = await call("sendMessage", {
-  chat_id: chat.id,
-  text: "✅ PIJILO — შეკვეთების ბოტი დაკავშირებულია! საიტიდან გამოგზავნილი შეკვეთები აქ მოვა.",
 });
-console.log(test.ok ? "✅ Test message sent — check Telegram.\n" : `⚠️ Could not send test message: ${test.description}\n`);
-}
-
-await main();

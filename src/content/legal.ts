@@ -229,12 +229,17 @@ export const legalPages: Record<LegalSlug, Page> = {
         ],
       },
       {
-        h: { ka: "Custom 3D ბიუსტები", en: "Custom 3D busts", ru: "Бюсты Custom 3D" },
+        h: { ka: "PIJILO Pop და 3D ბიუსტები", en: "PIJILO Pop and 3D busts", ru: "PIJILO Pop и 3D-бюсты" },
         p: [
           {
-            ka: "ატვირთე ფოტოები მხოლოდ გამოსახული ადამიანების ნებართვით. ავტომატური გენერაციის არჩევისას ფოტოებს და დიზაინის მითითებებს ვუგზავნით OpenAI-ს. ხედების დამტკიცების შემდეგ Tripo-ს ვუგზავნით გენერირებულ სურათებს. ხელით დამუშავების არჩევისას ამ სერვისებს მონაცემებს არ ვუგზავნით.",
-            en: "Upload photos with permission from everyone shown. For automatic generation we send your photos and design instructions to OpenAI. We send generated images to Tripo after you approve the views. Manual requests skip both services.",
-            ru: "Загружайте фото с разрешения всех изображённых людей. При автоматической генерации мы передаём фото и пожелания по дизайну в OpenAI. После вашего одобрения ракурсов мы отправляем полученные изображения в Tripo. При ручной обработке данные этим сервисам не передаются.",
+            ka: "ატვირთე ფოტოები მხოლოდ გამოსახული ადამიანების ნებართვით. ავტომატური გენერაციის არჩევისას ფოტოებს და დიზაინის მითითებებს ვუგზავნით OpenAI-ს. მხოლოდ ბიუსტის ხედების დამტკიცების შემდეგ Tripo-ს ვუგზავნით გენერირებულ სურათებს. ხელით დამუშავების არჩევისას ამ სერვისებს მონაცემებს არ ვუგზავნით.",
+            en: "Upload photos with permission from everyone shown. For automatic generation we send your photos and design instructions to OpenAI. For busts only, we send generated images to Tripo after you approve the views. Manual requests skip both services.",
+            ru: "Загружайте фото с разрешения всех изображённых людей. При автоматической генерации мы передаём фото и пожелания по дизайну в OpenAI. Только для бюстов после вашего одобрения ракурсов мы отправляем полученные изображения в Tripo. При ручной обработке данные этим сервисам не передаются.",
+          },
+          {
+            ka: "შეკვეთის დადასტურების შემდეგ საკონტაქტო მონაცემები, ფოტოები და ესკიზი შეიძლება გაიგზავნოს სახელოსნოს დახურულ Telegram ჩატში.",
+            en: "After you submit an order, your contact information, photos and preview may be sent to the studio’s private Telegram chat.",
+            ru: "После оформления заказа контактные данные, фото и эскиз могут быть переданы в закрытый Telegram-чат мастерской.",
           },
           {
             ka: "აუცილებელი ქუქი-ფაილი 24 საათით გაძლევს წვდომას შენს პროექტზე. 24 საათზე ძველ შეუკვეთავ მონახაზებს სერვერი პერიოდულად შლის. შეკვეთის ფაილებს სახელოსნო ინახავს დახურულად.",

@@ -1,8 +1,9 @@
 import "server-only";
+import { enqueueTelegram } from "./request-telegram";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { uploadsDir, all, nowIso, one, run } from "./db";
+import { uploadsDir, all, nowIso, one, run, tx } from "./db";
 import { saveImage } from "./uploads";
 
 /** Personalized figurine requests sent from the website's order form. */
@@ -43,6 +44,7 @@ export async function saveRequest(input: {
   hasQuote: boolean;
   locale: string;
   photos: File[];
+  notification?: string;
 }): Promise<string | null> {
   const id = `RQ-${Date.now().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
   try {
@@ -51,24 +53,27 @@ export async function saveRequest(input: {
       saved.push(await saveImage(p, `requests/${id}`));
     }
     const now = nowIso();
-    run(
-      `INSERT INTO requests (id, created_at, updated_at, status, name, phone, channel, facebook, address, notes, items, total, has_quote, photos, locale)
+    tx(() => {
+      run(
+        `INSERT INTO requests (id, created_at, updated_at, status, name, phone, channel, facebook, address, notes, items, total, has_quote, photos, locale)
        VALUES (?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      now,
-      now,
-      input.name,
-      input.phone,
-      input.channel,
-      input.facebook || null,
-      input.address || null,
-      input.notes || null,
-      JSON.stringify(input.items),
-      input.total,
-      input.hasQuote ? 1 : 0,
-      JSON.stringify(saved),
-      input.locale,
-    );
+        id,
+        now,
+        now,
+        input.name,
+        input.phone,
+        input.channel,
+        input.facebook || null,
+        input.address || null,
+        input.notes || null,
+        JSON.stringify(input.items),
+        input.total,
+        input.hasQuote ? 1 : 0,
+        JSON.stringify(saved),
+        input.locale,
+      );
+      if (input.notification) enqueueTelegram(id, { kind: "regular", text: input.notification });
+    });
     return id;
   } catch (error) {
     await rm(path.join(/* turbopackIgnore: true */ uploadsDir, "requests", id), { recursive: true, force: true }).catch(() => {});
