@@ -13,15 +13,17 @@ import {
   pinSpan,
   pins as pinsOf,
   prepare,
+  problem,
   shapes,
   sizes,
   solve,
+  subject,
   threadMetres,
-  weightFor,
   type Adjust,
   type Shape,
 } from "@/lib/string-art/engine";
 import { validPhone } from "@/lib/order-input";
+import { defaultCrop, findCrop, focusPoints, type Box, type Crop } from "./framing";
 
 type Locale = "ka" | "en" | "ru";
 export type StringConfig = {
@@ -37,7 +39,6 @@ const frameColors = {
   gold: "#cb9e46",
 } as const;
 type FrameColor = keyof typeof frameColors;
-type Crop = { zoom: number; x: number; y: number };
 type Walk = { sequence: number[]; shape: Shape; pins: number; size: number };
 const accepted = ["image/jpeg", "image/png", "image/webp"];
 
@@ -85,12 +86,17 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
   const [step, setStep] = useState(0);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [crop, setCrop] = useState<Crop>({ zoom: 1.25, x: 0.5, y: 0.45 });
+  const [crop, setCrop] = useState<Crop>(defaultCrop);
+  // Finding the face: the crop starts there; the customer's own drag or zoom always wins.
+  const [framing, setFraming] = useState<"idle" | "searching" | "found">("idle");
+  const [faces, setFaces] = useState<Box[]>([]);
+  const touched = useRef(false);
+  const [plain, setPlain] = useState(false);
   const [adj, setAdj] = useState<Adjust>(defaultAdjust);
   const [shape, setShape] = useState<Shape>("circle");
   const [size, setSize] = useState(400);
   const [pinCount, setPins] = useState(360);
-  const [density, setDensity] = useState(4);
+  const [density, setDensity] = useState(3);
   const [frameColor, setFrameColor] = useState<FrameColor>("white");
   const [view, setView] = useState<"photo" | "art">("photo");
   // A finished walk, kept with the frame it was computed for: while a new one runs after a change,
@@ -108,6 +114,7 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
   const runId = useRef(0);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const objectUrl = useRef("");
+  const latest = useRef<HTMLImageElement | null>(null);
   const white = adj.invert;
   const metres = result && result.sequence.length > 1 ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
   // The order always matches what is on screen: only a walk for the current frame can be ordered.
@@ -138,11 +145,22 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
         return;
       }
       setImg(im);
-      // Faces usually sit a little above the middle: start slightly zoomed in there.
-      setCrop({ zoom: 1.25, x: 0.5, y: 0.45 });
+      setCrop(defaultCrop);
       setView("photo");
       setErr("");
+      touched.current = false;
+      setFaces([]);
+      setFraming("searching");
+      findCrop(im)
+        .catch(() => null)
+        .then((found) => {
+          if (latest.current !== im) return;
+          if (found && !touched.current) setCrop(found.crop);
+          setFaces(found?.faces ?? []);
+          setFraming(found ? "found" : "idle");
+        });
     };
+    latest.current = im;
     im.src = objectUrl.current;
   }
   useEffect(() => () => void (objectUrl.current && URL.revokeObjectURL(objectUrl.current)), []);
@@ -152,13 +170,18 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
     if (!img) return;
     const id = ++runId.current;
     const timer = setTimeout(async () => {
-      const prepared = prepare(luminance(img, crop), adj);
+      const lum = luminance(img, crop);
+      const subj = subject(lum);
+      setPlain(!!subj);
+      const prepared = prepare(lum, adj, adj.background === false ? null : subj, focusPoints(faces, img, crop));
       target.current = prepared;
       if (view === "photo") drawPhoto(prepared);
+      // The face is still being looked for: the crop is about to move, so don't lay threads yet.
+      if (framing === "searching") return;
       setRunning(true);
       setProgress(0);
-      const lines = linesFor(density);
-      const it = solve({ shape, pins: pinCount, lines, weight: weightFor(size), target: prepared }, 120);
+      const lines = linesFor(density, size);
+      const it = solve(problem({ shape, pins: pinCount, size, density, target: prepared }), 120);
       for (;;) {
         const r = it.next();
         if (runId.current !== id) return;
@@ -168,13 +191,13 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
           setRunning(false);
           return;
         }
-        setProgress(r.value / lines);
+        setProgress(Math.min(0.99, r.value / lines));
         await new Promise((res) => setTimeout(res, 0));
       }
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [img, crop, adj, shape, size, pinCount, density]);
+  }, [img, crop, adj, shape, size, pinCount, density, framing, faces]);
 
   // ---- Drawing ----
   function drawPhoto(prepared: Uint8Array) {
@@ -259,6 +282,7 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
   function down(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (!img || view !== "photo") return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    touched.current = true;
     drag.current = { x: e.clientX, y: e.clientY, cx: crop.x, cy: crop.y };
   }
   function move(e: ReactPointerEvent<HTMLCanvasElement>) {
@@ -455,14 +479,44 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
               </label>
               {img && (
                 <>
-                  <small>
-                    {t(
-                      "გადაათრიე ფოტო მარცხნივ, რომ სახე ჩარჩოს შუაში მოხვდეს. ძაფის ხელოვნებაში საუკეთესოდ ახლო, კონტრასტული სახე გამოდის.",
-                      "Drag the photo on the left to centre the face. Close, contrasty faces make the best string art.",
-                      "Перетащите фото слева, чтобы лицо оказалось в центре. Лучше всего получаются крупные контрастные лица.",
-                    )}
+                  <small className="sa-framing" role="status">
+                    {framing === "searching"
+                      ? t("სახეს ვეძებთ ფოტოზე…", "Finding the face…", "Ищем лицо на фото…")
+                      : framing === "found"
+                        ? t(
+                            "სახე ავტომატურად ჩავსვით ჩარჩოში. საჭიროების შემთხვევაში გადაათრიე ან გაადიდე.",
+                            "We placed the face in the frame. Drag or zoom to fine-tune.",
+                            "Мы поместили лицо в рамку. При необходимости перетащите или увеличьте.",
+                          )
+                        : t(
+                            "გადაათრიე ფოტო მარცხნივ და გაადიდე, რომ სახემ ჩარჩო შეავსოს.",
+                            "Drag and zoom the photo on the left so the face fills the frame.",
+                            "Перетащите и увеличьте фото слева, чтобы лицо заполнило рамку.",
+                          )}{" "}
+                    {faces.length > 1
+                      ? t(
+                          "ორი სახისთვის აირჩიე 45 სმ და 400 ლურსმანი, რომ ორივე მკაფიოდ გამოჩნდეს.",
+                          "For two faces choose 45 cm and 400 pins so both stay clear.",
+                          "Для двух лиц выберите 45 см и 400 гвоздей, чтобы оба были чёткими.",
+                        )
+                      : t(
+                          "საუკეთესო შედეგს ახლო, კარგად განათებული სახე იძლევა.",
+                          "A close, well-lit face gives the best result.",
+                          "Лучший результат даёт крупное, хорошо освещённое лицо.",
+                        )}
                   </small>
-                  {slider(t("მასშტაბი", "Zoom", "Масштаб"), crop.zoom, 1, 4, 0.05, (v) => setCrop((c) => ({ ...c, zoom: v })), (v) => v.toFixed(2) + "×")}
+                  {slider(
+                    t("მასშტაბი", "Zoom", "Масштаб"),
+                    crop.zoom,
+                    1,
+                    4,
+                    0.05,
+                    (v) => {
+                      touched.current = true;
+                      setCrop((c) => ({ ...c, zoom: v }));
+                    },
+                    (v) => v.toFixed(2) + "×",
+                  )}
                   {slider(t("სიკაშკაშე", "Brightness", "Яркость"), adj.brightness, -0.3, 0.3, 0.02, (v) => setAdj((a) => ({ ...a, brightness: v })), pct)}
                   {slider(t("კონტრასტი", "Contrast", "Контраст"), adj.contrast, 0.6, 2, 0.05, (v) => setAdj((a) => ({ ...a, contrast: v })), (v) => v.toFixed(2))}
                   {slider(t("დეტალები", "Detail", "Детали"), adj.detail, 0, 1, 0.05, (v) => setAdj((a) => ({ ...a, detail: v })), (v) => Math.round(v * 100) + "%")}
@@ -475,7 +529,19 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
                     (v) => setAdj((a) => ({ ...a, focus: v })),
                     (v) => Math.round(v * 100) + "%",
                   )}
-                  <button type="button" className="b-quiet" onClick={() => setAdj(defaultAdjust)}>
+                  {plain && (
+                    <label className="b-check">
+                      <input type="checkbox" checked={adj.background !== false} onChange={(e) => setAdj((a) => ({ ...a, background: e.target.checked }))} />
+                      <span>
+                        {t(
+                          "ერთფეროვანი ფონი ძაფის გარეშე დარჩეს: ყველა ძაფი სახეზე წავა.",
+                          "Leave the plain background without thread, so every line goes to the face.",
+                          "Однотонный фон без нити: все линии уйдут на лицо.",
+                        )}
+                      </span>
+                    </label>
+                  )}
+                  <button type="button" className="b-quiet" onClick={() => setAdj((a) => ({ ...defaultAdjust, invert: a.invert }))}>
                     <RotateCcw size={14} />
                     {t("საწყისი პარამეტრები", "Reset adjustments", "Сбросить настройки")}
                   </button>
@@ -536,7 +602,7 @@ export function StringArtStudio({ locale, config, open }: { locale: Locale; conf
                     : t("ლურსმნები ჩარჩოსთან ერთად იბეჭდება.", "The pins are printed with the frame.", "Гвозди печатаются вместе с рамкой.")}
                 </small>
               </fieldset>
-              {slider(t("სიმკვრივე", "Density", "Плотность"), density, 1, 5, 1, setDensity, (v) => `${v}/5`)}
+              {slider(t("სიმკვრივე", "Density", "Плотность"), density, 1, 5, 1, setDensity, (v) => `${v}/5 · ≈ ${linesFor(v, size)} ${t("ხაზი", "lines", "линий")}`)}
               <fieldset>
                 <legend>{t("ძაფი", "Thread", "Нить")}</legend>
                 <div className="b-choice">

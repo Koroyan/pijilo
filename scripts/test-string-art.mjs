@@ -29,11 +29,25 @@ for (let y = 0; y < R; y++)
   }
 
 // 1. Engine.
-const problem = { shape: "circle", pins: 240, lines: E.linesFor(3), weight: E.weightFor(400), target };
+const problem = E.problem({ shape: "circle", pins: 240, size: 400, density: 3, target });
+assert.ok(problem.weight <= E.weightFor(400) && problem.weight >= E.weightFor(400) * 0.25, "planned weight stays near the real thread");
 const a = E.solveAll(problem),
   b = E.solveAll(problem);
 assert.deepEqual(a.sequence, b.sequence, "the same photo must give the same thread path (browser = server)");
-assert.ok(a.sequence.length > 500, "a portrait needs hundreds of lines");
+const budget = E.linesFor(3, 400);
+assert.ok(a.sequence.length > budget * 0.6 && a.sequence.length <= Math.round(budget * 1.3) + 1, `about the planned ${budget} lines (got ${a.sequence.length - 1})`);
+assert.equal(E.linesFor(3, 200), budget / 2, "a frame half the size gets half the lines");
+// A plain backdrop is found and left without thread; a busy one is left alone.
+const lum = new Float32Array(R * R).fill(0.97);
+for (let y = 0; y < R; y++)
+  for (let x = 0; x < R; x++) if (Math.hypot(x - R / 2, y - R * 0.45) < R * 0.3 || (y > R * 0.7 && Math.abs(x - R / 2) < R * 0.35)) lum[y * R + x] = 0.45 + 0.1 * Math.sin(x / 7);
+const subj = E.subject(lum);
+assert.ok(subj && subj[R * 5 + 5] === 0 && subj[(R / 2) * R + R / 2] === 1, "plain background detected");
+const prepared = E.prepare(lum, E.defaultAdjust, subj);
+assert.equal(prepared[R * 5 + 5], 0, "no thread on the background");
+assert.ok(prepared[(R / 2) * R + R / 2] > 0, "thread on the subject");
+const busy = Float32Array.from({ length: R * R }, (_, i) => ((i * 2654435761) % 1000) / 1000);
+assert.equal(E.subject(busy), null, "a busy background is not removed");
 assert.equal(a.sequence[0], 0);
 const used = new Set();
 for (let k = 1; k < a.sequence.length; k++) {

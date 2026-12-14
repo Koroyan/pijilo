@@ -28,7 +28,7 @@ const R = E.RES;
 const { data, info } = await sharp(join(dir, "target.png")).greyscale().raw().toBuffer({ resolveWithObject: true });
 check(info.width === R && info.height === R, "target size");
 const target = new Uint8Array(data.buffer, data.byteOffset, R * R);
-const { sequence } = E.solveAll({ shape, pins: n, lines: E.linesFor(density), weight: E.weightFor(size), target });
+const { sequence } = E.solveAll(E.problem({ shape, pins: n, size, density, target }));
 const metres = E.threadMetres(shape, n, sequence, size);
 const save = (name, bytes) => {
   writeFileSync(join(dir, name + ".part"), bytes);

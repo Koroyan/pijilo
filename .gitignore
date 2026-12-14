@@ -22,3 +22,6 @@ __pycache__/
 
 # Shop database and uploaded photos (admin panel) — back this folder up, never commit it
 /data/
+
+# MediaPipe runtime, copied from node_modules on install (scripts/copy-vendor.mjs)
+/public/vendor/mediapipe/

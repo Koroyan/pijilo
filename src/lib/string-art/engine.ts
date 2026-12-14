@@ -6,13 +6,18 @@
  * customer's preview, the owner's winding instructions and the printed frame always agree.
  *
  * Method: greedy error minimisation, the approach used across string-art research and open-source
- * tools, with four refinements measured on test portraits:
- *   - the target is in linear light (threads mix with the wall by area, photos are gamma-encoded),
- *     which gives mid-tones the thread they need instead of a washed-out face;
+ * tools, with refinements measured on test portraits:
+ *   - a plain background (studio photos, AI portraits) is found and left without thread, so every
+ *     line goes to the person;
+ *   - the target is close to linear light (threads mix with the wall by area, photos are
+ *     gamma-encoded), so mid-tones get the thread they need instead of a washed-out face;
  *   - threads overlap like real ones (coverage c ← c + w·(1 − c)) and diagonals cover √2 more;
  *   - each chord is scored by its total drop in squared error, so pixels that are already dark
  *     enough count against it;
- *   - errors on outlines (eyes, lips, nose) weigh more, keeping the features crisp.
+ *   - errors on outlines (eyes, lips, nose) weigh more, keeping the features crisp;
+ *   - the walk is planned for a line budget (density) rather than for the thread's exact darkness.
+ *     A face drawn with ~2500 lines reads far better than the ~1000 an exact tone match allows: the
+ *     finished piece is a little darker than the photo, the way professional string art is.
  * From the current pin every allowed chord is scored, the best is taken and the walk continues from
  * its far pin. Chords between near neighbours and repeated chords are not allowed; the walk stops
  * when no chord would still improve the picture.
@@ -62,13 +67,37 @@ export function pinStyle(shape: Shape, size: number, n: number): PinStyle | null
   const pitch = pinPerimeter(shape, size) / n;
   return pitch >= 5.2 ? "printed" : pitch >= 2.95 ? "nail" : null;
 }
-/** The most chords for density steps 1–5 (the walk also stops by itself when the picture is done). */
-const lineSteps = [2000, 2800, 3600, 4400, 5200];
-export const linesFor = (density: number) => lineSteps[Math.min(4, Math.max(0, Math.round(density) - 1))];
+/**
+ * Lines for density steps 1–5 on a 40 cm frame. Other sizes scale with the frame, so every size looks
+ * equally dense (a thread is relatively twice as wide on a 20 cm frame). Winding takes roughly an
+ * hour per 500–700 lines.
+ */
+const lineSteps = [1600, 2100, 2600, 3100, 3600];
+export const linesFor = (density: number, size = 400) =>
+  Math.round((lineSteps[Math.min(4, Math.max(0, Math.round(density) - 1))] * size) / 400 / 10) * 10;
 /** Size of the pin outline (mm): the frame minus the band outside the pins. */
 export const pinSpan = (size: number) => size - 2 * (frame.band - frame.inset);
 /** How much darkness one thread adds to a pixel it crosses (0..1), from its real width. */
 export const weightFor = (size: number) => Math.min(1, Math.max(0.05, (frame.width / (pinSpan(size) / RES)) * 0.9));
+/** Average chord length (× RES) the walk ends up using, measured per shape. */
+const chordLength: Record<Shape, number> = { circle: 0.9, square: 1, heart: 0.69 };
+/**
+ * The darkness one thread is planned with, so that the walk uses about `lines` lines: the picture's
+ * total darkness over what one line lays down (0.65: overlaps and pixels already dark enough, measured
+ * on portraits). Never heavier than the real thread, never so light the piece turns black (¼).
+ */
+export function planWeight(shape: Shape, size: number, lines: number, target: Uint8Array): number {
+  const inside = mask(shape);
+  let ink = 0;
+  for (let i = 0; i < RES * RES; i++) if (inside[i]) ink += target[i] / 255;
+  const real = weightFor(size);
+  return Math.min(real, Math.max(real * 0.25, ink / (0.65 * chordLength[shape] * RES * lines)));
+}
+/** The walk for a frame and density: planned weight and a line cap 30 % above the budget. */
+export function problem(o: { shape: Shape; pins: number; size: number; density: number; target: Uint8Array }): Problem {
+  const lines = linesFor(o.density, o.size);
+  return { shape: o.shape, pins: o.pins, lines: Math.round(lines * 1.3), weight: planWeight(o.shape, o.size, lines, o.target), target: o.target };
+}
 /** Chords between pins closer than this (around the outline) add nothing but clutter at the edge. */
 export const minSkip = (n: number) => Math.max(8, Math.round(n * 0.15));
 
@@ -138,8 +167,8 @@ export function pins(shape: Shape, n: number): number[][] {
   return out;
 }
 
-/** Feature emphasis in the error: outlines (eyes, lips, nose, jaw) count 2.5× a flat area at most. */
-const IMPORTANCE = 1.5;
+/** Feature emphasis in the error: outlines (eyes, lips, nose, jaw) count 4× a flat area at most. */
+const IMPORTANCE = 3;
 
 /** Normalised → working pixel coordinates. */
 const toPx = (v: number) => ((v + 1) / 2) * (RES - 1);
@@ -179,23 +208,81 @@ export type Adjust = {
    * cannot afford to spend thousands of lines on a busy background; this matters most for portraits.
    */
   focus: number;
+  /** Leave a plain background (white wall, studio or AI portrait) without thread. */
+  background?: boolean;
 };
-export const defaultAdjust: Adjust = { brightness: 0, contrast: 1.3, detail: 0.5, invert: false, focus: 0.5 };
+export const defaultAdjust: Adjust = { brightness: 0, contrast: 1.3, detail: 0.5, invert: false, focus: 0.5, background: true };
 
 /**
- * Luminance (RES×RES, 0..1) → darkness target (0..255). Auto-levels first, so every photo starts
- * from its full tonal range, then the customer's brightness and contrast, then feature emphasis
- * (local contrast plus edges), the parts string art needs most to stay recognisable.
+ * A plain background, found by flooding in from the photo's edge through pixels close to the edge's
+ * usual tone without crossing an outline: 1 on the subject, 0 on the background, softened at the
+ * border. Null when the edge is busy (a real room, a street): then nothing is removed.
  */
-export function prepare(lum: Float32Array, adj: Adjust): Uint8Array {
+export function subject(lum: Float32Array): Float32Array | null {
+  const bg = backdrop(lum, RES, RES);
+  if (!bg) return null;
+  const m = new Float32Array(RES * RES);
+  for (let i = 0; i < m.length; i++) m[i] = bg[i] ? 0 : 1;
+  return boxBlur(boxBlur(m));
+}
+/** The backdrop pixels (1) of a w×h luminance picture, or null when its edge is not plain. */
+export function backdrop(lum: Float32Array, w: number, h: number): Uint8Array | null {
+  const n = w * h;
+  const ring: number[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) ring.push(y * w + x);
+  const ref = ring.map((i) => lum[i]).sort((a, b) => a - b)[ring.length >> 1];
+  const TOL = 0.1,
+    STEP = 0.05;
+  let near = 0;
+  for (const i of ring) if (Math.abs(lum[i] - ref) < TOL) near++;
+  if (near < ring.length * 0.45) return null;
+  const bg = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let head = 0,
+    tail = 0;
+  for (const i of ring)
+    if (!bg[i] && Math.abs(lum[i] - ref) < TOL) {
+      bg[i] = 1;
+      queue[tail++] = i;
+    }
+  while (head < tail) {
+    const i = queue[head++],
+      x = i % w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+      if (j >= 0 && j < n && !bg[j] && Math.abs(lum[j] - ref) < TOL && Math.abs(lum[j] - lum[i]) < STEP) {
+        bg[j] = 1;
+        queue[tail++] = j;
+      }
+  }
+  // A "background" that swallowed most of the picture is a pale photo, not a backdrop.
+  return tail > n * 0.85 ? null : bg;
+}
+
+/** A face in the crop: centre and radius as shares of the crop's side. */
+export type FocusPoint = { x: number; y: number; r: number };
+/**
+ * Luminance (RES×RES, 0..1) → darkness target (0..255). Auto-levels first (over the subject when the
+ * background is plain), so every photo starts from its full tonal range, then the customer's
+ * brightness and contrast, then feature emphasis (local contrast plus edges), the parts string art
+ * needs most to stay recognisable. `subj` (from subject()) leaves the background without thread.
+ * `faces` (centres and radii as shares of the crop, from the browser's face finder) make "focus"
+ * fade away from the faces instead of from the frame's centre, so a couple both stay sharp.
+ */
+export function prepare(lum: Float32Array, adj: Adjust, subj?: Float32Array | null, faces?: FocusPoint[]): Uint8Array {
   const n = RES * RES;
   const hist = new Uint32Array(256);
-  for (let i = 0; i < n; i++) hist[Math.min(255, Math.max(0, Math.round(lum[i] * 255)))]++;
+  let count = 0;
+  for (let i = 0; i < n; i++)
+    if (!subj || subj[i] > 0.5) {
+      hist[Math.min(255, Math.max(0, Math.round(lum[i] * 255)))]++;
+      count++;
+    }
   const level = (q: number) => {
     let acc = 0;
     for (let b = 0; b < 256; b++) {
       acc += hist[b];
-      if (acc >= q * n) return b / 255;
+      if (acc >= q * count) return b / 255;
     }
     return 1;
   };
@@ -221,14 +308,23 @@ export function prepare(lum: Float32Array, adj: Adjust): Uint8Array {
       const edge = Math.min(1, Math.hypot(gx, gy) * 2.2);
       const sharp = Math.min(1, Math.max(0, v[i] + adj.detail * 1.4 * (v[i] - blur[i])));
       // Threads mix with the wall by area, i.e. in linear light, while photo values are gamma-encoded:
-      // a mid-grey (0.5) reflects only ~22 % of the light, so ~78 % of it must be covered by thread.
-      const light = sharp ** 2.2;
+      // a mid-grey (0.5) reflects only ~22 % of the light. 1.6 rather than the full 2.2 keeps skin
+      // lighter than the features, which measured clearer on portraits.
+      const light = sharp ** 1.6;
       let dark = adj.invert ? light : 1 - light;
       dark += adj.detail * 0.45 * edge;
-      // Focus: full strength in the middle, fading smoothly toward the rim (r = 1 at the frame edge).
-      const r = Math.hypot(x - (RES - 1) / 2, y - (RES - 1) / 2) / (RES / 2);
-      const s = Math.min(1, Math.max(0, (r - 0.42) / 0.58));
+      // Focus: full strength on the faces (or the middle), fading smoothly away from them.
+      let s: number;
+      if (faces?.length) {
+        let d = Infinity;
+        for (const f of faces) d = Math.min(d, Math.hypot((x / (RES - 1) - f.x) / f.r, (y / (RES - 1) - f.y) / (f.r * 1.2)));
+        s = Math.min(1, Math.max(0, (d - 0.8) / 0.7));
+      } else {
+        const r = Math.hypot(x - (RES - 1) / 2, y - (RES - 1) / 2) / (RES / 2);
+        s = Math.min(1, Math.max(0, (r - 0.42) / 0.58));
+      }
       dark *= 1 - (adj.focus ?? 0) * s * s * (3 - 2 * s);
+      if (subj) dark *= subj[i];
       out[i] = Math.round(Math.min(1, Math.max(0, dark)) * 255);
     }
   return out;
@@ -254,7 +350,7 @@ export type Problem = {
   pins: number;
   /** Maximum number of chords. */
   lines: number;
-  /** Darkness one thread adds (weightFor). */
+  /** Darkness one thread is planned with (planWeight; weightFor is the real thread's). */
   weight: number;
   /** RES×RES darkness, 0..255 (prepare). */
   target: Uint8Array;
