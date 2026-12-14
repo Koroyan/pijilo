@@ -57,7 +57,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (req.headers.get("x-pijilo") !== "string-art" || req.headers.get("sec-fetch-site") === "cross-site") return fail("origin", 403);
   const ip = ipFrom(req.headers);
-  if (!allow("string-art:" + ip, 6, 3_600_000)) return fail("limit", 429);
+  // 6 orders an hour per address on the live site (STRING_ORDER_LIMIT overrides it); local testing
+  // with `next dev` is not held back.
+  const hourly = Number(process.env.STRING_ORDER_LIMIT) || (process.env.NODE_ENV === "production" ? 6 : 1000);
+  if (!allow("string-art:" + ip, hourly, 3_600_000)) return fail("limit", 429);
   if (!req.headers.get("content-length") || Number(req.headers.get("content-length")) > 16 * 1024 * 1024) return fail("size", 413);
   if (!adminConfigured()) return fail("closed", 503);
   const f = await req.formData().catch(() => null);
