@@ -20,22 +20,67 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Locale } from "@/i18n/config";
-import { defaults, heights, initial, layout, ranges, styles, type Spec } from "@/lib/lithophane/engine";
+import { defaults, layout, ranges, aspects, priceFor, readSpec, lockedWidth, type Spec } from "@/lib/lithophane/engine";
 import { PersonalizedCheckout } from "../PersonalizedCheckout";
 import { loadPhoto, processPhoto, centre, type Photo } from "./photo";
-import { Shape, Range } from "./Controls";
+import { Options, styleSpec, cutName } from "./Options";
+import { joint } from "@/lib/lithophane/solids";
+import { Range } from "./Controls";
 
 const Viewer = dynamic(() => import("./Viewer"), { ssr: false, loading: () => <LoaderCircle className="lt-loader" /> });
+type Slot = { photo?: Photo; pose: typeof centre; tone: typeof defaults };
+const empty: Slot = { pose: centre, tone: defaults };
+const initial = styleSpec("globe", 120);
 type Config = { prices: Record<string, number | null>; open: boolean; delivery: { regions: number; tbilisi: number } };
 export function LithophaneStudio({ locale, settings }: { locale: Locale; settings: Config }) {
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "ru" ? ru : en);
   const [spec, setSpec] = useState<Spec>(initial);
-  const [pose, setPose] = useState(centre);
-  const [tone, setTone] = useState(defaults);
-  const [photo, setPhoto] = useState<Photo>();
+  const [sample, setSample] = useState<Photo>();
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [current, choose] = useState(0);
+  const g = layout(spec);
+  const active = Math.min(g.images - 1, current);
+  const selected = slots[active] ?? empty;
+  const { pose, tone } = selected;
+  const photo = selected.photo ?? sample;
+  const update = (slot: Slot) =>
+    setSlots((prev) => {
+      const next = prev.slice();
+      next[active] = slot;
+      return next;
+    });
+  const setPose = (pose: typeof centre) => update({ ...selected, pose });
+  const setTone = (tone: typeof defaults) => update({ ...selected, tone });
+  const filled = slots.slice(0, g.images).filter((s) => s?.photo?.file).length;
+  function select(i: number) {
+    choose(i);
+    turn((-360 * i) / g.copies);
+    zoom(false);
+    setError("");
+  }
+  const designs = useRef<Partial<Record<Spec["style"], Spec>>>({});
+  function change(next: Spec) {
+    if (spec.style !== next.style) {
+      designs.current[spec.style] = spec;
+      next = designs.current[next.style] ?? next;
+    }
+    const valid = readSpec(next);
+    if (!valid) return;
+    const ng = layout(valid);
+    if (spec.style !== valid.style || ng.images !== g.images || ng.copies !== g.copies) {
+      ++serial.current;
+      setLoading(false);
+      choose(0);
+      turn(valid.style === "arc" ? -12 : 0);
+      zoom(false);
+      setError("");
+    }
+    if (ng.faceted !== g.faceted && ng.images === g.images) turn((-360 * active) / ng.copies + (ng.faceted ? 16 : 0));
+    setSpec(valid);
+  }
   const [loading, setLoading] = useState(true);
   const [lit, setLit] = useState(true);
-  const [rotation, turn] = useState(-12);
+  const [rotation, turn] = useState(0);
   const [zoomed, zoom] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState(false);
@@ -54,22 +99,34 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
     requestAnimationFrame(() => (toForm ? form : stage).current?.scrollIntoView({ block: "start" }));
   }
   function reset() {
-    setPose(centre);
-    setTone(defaults);
-    turn(-12);
-    zoom(false);
+    update({ ...selected, pose: centre, tone: defaults });
+    select(active);
     setLit(true);
   }
-  async function upload(file?: File) {
+  async function upload(files: File[]) {
+    if (!files.length) return;
+    if (files.length > g.images) {
+      setError("many");
+      return;
+    }
     const key = ++serial.current;
     setLoading(true);
     setError("");
     try {
-      const fresh = await loadPhoto(file);
+      const fresh: Slot[] = [];
+      for (const f of files) fresh.push({ ...empty, photo: await loadPhoto(f) });
       if (key !== serial.current) return;
-      setPhoto(fresh);
-      reset();
-      setEdit(!!file);
+      const first = files.length === g.images ? 0 : active;
+      setSlots((prev) => {
+        const next = prev.slice();
+        fresh.forEach((slot, i) => {
+          next[(i + first) % g.images] = slot;
+        });
+        return next;
+      });
+      select(first);
+      setLit(true);
+      setEdit(true);
     } catch {
       if (key === serial.current) setError("photo");
     } finally {
@@ -77,28 +134,60 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
     }
   }
   useEffect(() => {
-    void upload();
+    let live = true;
+    void loadPhoto()
+      .then((p) => {
+        if (live) setSample(p);
+      })
+      .catch(() => {
+        if (live) setError("photo");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
     return () => {
+      live = false;
       serial.current++;
     };
   }, []);
-  const input = useMemo(() => ({ photo, spec, pose, tone }), [photo, spec, pose, tone]);
+  const input = useMemo(() => ({ slots, sample, spec, active }), [slots, sample, spec, active]);
   const deferred = useDeferredValue(input);
-  const panel = useMemo(() => (deferred.photo ? processPhoto(deferred.photo, deferred.spec, deferred.pose, deferred.tone) : null), [deferred]);
-  const ready = !!photo?.file && !!panel && !panel.flat && !loading && deferred === input;
+  const panel = useMemo(() => {
+    const { slots, sample, spec, active } = deferred;
+    const g = layout(spec);
+    const sources = Array.from({ length: g.images }, (_, i) => slots[i] ?? empty);
+    if (!sample && sources.some((s) => !s.photo)) return null;
+    const parts = sources.map((s) => processPhoto((s.photo ?? sample)!, spec, s.pose, s.tone));
+    const focus = parts[active];
+    if (g.images === 1) return focus;
+    const map = new Uint8Array(g.cols * g.rows * g.images);
+    const field = new Float32Array((g.nx + 1) * (g.ny + 1) * g.images);
+    parts.forEach((p, i) => {
+      map.set(p.map, p.map.length * i);
+      field.set(p.field, p.field.length * i);
+    });
+    return { ...focus, field, map, flat: parts.some((p, i) => !!sources[i].photo && p.flat) };
+  }, [deferred]);
+  const ready = filled === g.images && !!panel && !panel.flat && !loading && deferred === input;
   useEffect(() => {
     if (edit && panel) cropRef.current?.replaceChildren(panel.crop);
   }, [edit, panel, order]);
-  const g = layout(spec);
-  const names = { flat: t("ბრტყელი", "Flat", "Панель"), arc: t("რკალი", "Arc", "Дуга"), lantern: t("ცილინდრი", "Cylinder", "Цилиндр") };
-  const cm = t("სმ", "cm", "см"),
-    mm = t("მმ", "mm", "мм");
-  const price = settings.prices[spec.style + "-" + spec.height];
+  const names = {
+    flat: t("ბრტყელი", "Flat", "Панель"),
+    arc: t("რკალი", "Arc", "Дуга"),
+    lantern: t("ცილინდრი", "Cylinder", "Цилиндр"),
+    globe: t("სფერო", "Globe", "Сфера"),
+  };
+  const mm = t("მმ", "mm", "мм");
+  const price = priceFor(settings.prices, spec);
   const product = t("ლითოფანი", "Lithophane", "Литофания");
-  const size = (g.copies === 3 ? "Ø " : "") + (g.span / 10).toFixed(1) + " × " + spec.height / 10 + " " + cm;
+  const size = (g.base ? "Ø " + g.height : (g.copies > 1 ? "Ø " : "") + Number(g.span.toFixed(1)) + " × " + spec.height) + " " + mm;
   const quote = price === null ? t("შეთანხმებით", "On request", "По запросу") : price + " ₾";
-  const material = t("თეთრი PLA · განათება არ შედის", "White PLA · Light not included", "Белый PLA · Без подсветки");
+  const material = g.base
+    ? t("თეთრი PLA · ხის LED სადგამი", "White PLA · Wooden LED base", "Белый PLA · Деревянная LED-подставка")
+    : t("თეთრი PLA · განათება არ შედის", "White PLA · Light not included", "Белый PLA · Без подсветки");
   const errors: Record<string, string> = {
+    many: t("არჩეულ სექციებზე მეტი ფოტოა. შეამცირე რაოდენობა.", "Too many photos for the selected panels.", "Фотографий больше, чем секций."),
     photo: t(
       "ატვირთე JPG, PNG ან WebP, მინიმუმ 300 × 300 პიქსელი, 12 მბ-მდე.",
       "Choose a JPG, PNG or WebP, at least 300 × 300 px and up to 12 MB.",
@@ -139,7 +228,7 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
     setBusy(true);
     setError("");
     try {
-      data.set("photo", photo.file);
+      for (const slot of slots.slice(0, g.images)) data.append("photo", slot.photo!.file!);
       data.set("tones", new Blob([panel.map]), "tones.bin");
       data.set("locale", locale);
       data.set("spec", JSON.stringify(spec));
@@ -165,10 +254,41 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
         <strong>{quote}</strong>
       </div>
       <small>{material}</small>
-      {spec.style === "lantern" && (
+      {spec.style === "flat" && (
         <small>
-          {t("ფოტო ცილინდრზე სამჯერ მეორდება.", "The photo repeats three times around the cylinder.", "Фото на цилиндре повторяется трижды.")}
+          {cutName(t, g.shape)}
+          {g.hole
+            ? " · " +
+              t("ხვრელი", "Hole", "Отверстие") +
+              " Ø " +
+              g.hole +
+              " " +
+              mm +
+              " · " +
+              t("კიდე", "Edge", "Край") +
+              " " +
+              spec.edge +
+              " " +
+              mm
+            : ""}
         </small>
+      )}
+      {g.copies > 1 && (
+        <small>
+          {g.faceted ? t("წახნაგებიანი · ", "Faceted · ", "Гранёный · ") : ""}
+          {g.copies} {t("სექცია", "panels", "секц.")} · {g.images} {t("ფოტო", "photo(s)", "фото")}
+        </small>
+      )}
+      {g.base && (
+        <>
+          <small>
+            {g.base.wood === "oak" ? t("მუხა", "Oak", "Дуб") : t("კაკალი", "Walnut", "Орех")} Ø {g.base.stand} × {g.base.rise} {mm} · LED Ø{" "}
+            {g.base.opening} {mm}
+          </small>
+          <small>
+            {t("სრული სიმაღლე", "Assembled height", "Общая высота")} ≈ {joint(g).assembled.toFixed(1)} {mm}
+          </small>
+        </>
       )}
     </div>
   );
@@ -264,8 +384,13 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                 onClick={() => {
                   setRef("");
                   setOrder(false);
+                  designs.current = {};
                   setSpec(initial);
-                  void upload();
+                  setSlots([]);
+                  choose(0);
+                  turn(0);
+                  setEdit(false);
+                  zoom(false);
                   scroll();
                 }}
               >
@@ -306,94 +431,102 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                   )}
                 </p>
               </div>
-              <div>
-                <div
-                  className="lt-drop"
-                  data-over={hover}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setHover(true);
-                  }}
-                  onDragLeave={() => setHover(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setHover(false);
-                    const file = e.dataTransfer.files[0];
-                    if (file) void upload(file);
-                  }}
-                >
-                  <label>
-                    <input
-                      type="file"
-                      name="photo"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void upload(file);
-                        e.target.value = "";
-                      }}
-                    />
-                    {loading ? <LoaderCircle className="lt-spin" /> : <ImagePlus />}
-                    <span>
-                      <strong>
-                        {photo?.file ? t("ფოტოს შეცვლა", "Replace photo", "Сменить фото") : t("ატვირთე ფოტო", "Upload photo", "Загрузить фото")}
-                      </strong>
-                      <small>{photo?.file?.name ?? "JPG, PNG, WebP · " + t("12 მბ-მდე", "up to 12 MB", "до 12 МБ")}</small>
-                    </span>
-                  </label>
-                  {photo?.file && (
-                    <button type="button" onClick={() => void upload()} aria-label={t("წაშლა", "Remove", "Удалить")}>
-                      <Trash2 size={18} />
-                    </button>
+              <Options spec={spec} change={change} names={names} t={t}>
+                {g.images > 1 && (
+                  <fieldset>
+                    <legend>
+                      {t("ფოტოები", "Photos", "Фотографии")} · {filled}/{g.images}
+                    </legend>
+                    <div className="lt-panels">
+                      {Array.from({ length: g.images }, (_, i) => (
+                        <button
+                          key={i}
+                          disabled={loading}
+                          data-slot={i}
+                          type="button"
+                          aria-pressed={active === i}
+                          style={slots[i]?.photo ? { backgroundImage: "url(" + slots[i].photo!.thumbnail + ")" } : undefined}
+                          aria-label={t("სექცია", "Panel", "Секция") + " " + (i + 1)}
+                          onClick={() => select(i)}
+                        >
+                          {!slots[i]?.photo && <ImagePlus size={20} />}
+                          <span>{i + 1}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <small>
+                      {t(
+                        "აირჩიე სექცია ან ატვირთე ყველა ფოტო ერთად. ცარიელ ადგილებში ნიმუში ჩანს.",
+                        "Pick a panel or upload all photos together. Empty panels show a sample.",
+                        "Выберите секцию или загрузите все фото сразу. В пустых секциях показан пример.",
+                      )}
+                    </small>
+                  </fieldset>
+                )}
+                <div>
+                  <div
+                    className="lt-drop"
+                    data-over={hover}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setHover(true);
+                    }}
+                    onDragLeave={() => setHover(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setHover(false);
+                      void upload(Array.from(e.dataTransfer.files));
+                    }}
+                  >
+                    <label>
+                      <input
+                        type="file"
+                        name="photo"
+                        multiple={g.images > 1}
+                        disabled={loading}
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => {
+                          void upload(Array.from(e.target.files ?? []));
+                          e.target.value = "";
+                        }}
+                      />
+                      {loading ? <LoaderCircle className="lt-spin" /> : <ImagePlus />}
+                      <span>
+                        <strong>
+                          {g.images > 1 ? "#" + (active + 1) + " · " : ""}
+                          {photo?.file
+                            ? t("ფოტოს შეცვლა", "Replace photo", "Сменить фото")
+                            : t("ატვირთე ფოტო", "Upload photo", "Загрузить фото")}
+                        </strong>
+                        <small>{photo?.file?.name ?? "JPG, PNG, WebP · " + t("12 მბ-მდე", "up to 12 MB", "до 12 МБ")}</small>
+                      </span>
+                    </label>
+                    {photo?.file && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          update(empty);
+                          setError("");
+                          setEdit(false);
+                        }}
+                        aria-label={t("წაშლა", "Remove", "Удалить")}
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    )}
+                  </div>
+                  {photo?.file && panel?.lowResolution && (
+                    <small className="lt-warning">
+                      {t(
+                        "მეტი დეტალისთვის ატვირთე უფრო დიდი ფოტო ან შეამცირე გადიდება.",
+                        "Use a larger photo or zoom out for finer detail.",
+                        "Для большей детализации загрузите фото крупнее или уменьшите масштаб.",
+                      )}
+                    </small>
                   )}
                 </div>
-                {photo?.file && panel?.lowResolution && (
-                  <small className="lt-warning">
-                    {t(
-                      "მეტი დეტალისთვის ატვირთე უფრო დიდი ფოტო ან შეამცირე გადიდება.",
-                      "Use a larger photo or zoom out for finer detail.",
-                      "Для большей детализации загрузите фото крупнее или уменьшите масштаб.",
-                    )}
-                  </small>
-                )}
-              </div>
-              <fieldset>
-                <legend>{t("ფორმა", "Shape", "Форма")}</legend>
-                <div className="b-choice lt-shapes">
-                  {styles.map((style) => (
-                    <button
-                      key={style}
-                      type="button"
-                      data-style={style}
-                      aria-pressed={style === spec.style}
-                      onClick={() => {
-                        setSpec({ ...spec, style });
-                        turn(style === "flat" ? 0 : -12);
-                        zoom(false);
-                      }}
-                    >
-                      <Shape style={style} />
-                      {names[style]}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>{t("სიმაღლე", "Height", "Высота")}</legend>
-                <div className="b-choice lt-heights">
-                  {heights.map((height) => (
-                    <button
-                      type="button"
-                      key={height}
-                      data-height={height}
-                      aria-pressed={height === spec.height}
-                      onClick={() => setSpec({ ...spec, height })}
-                    >
-                      {height / 10} {cm}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
+              </Options>
               <div className="lt-edit">
                 <button className="lt-edit-toggle" type="button" aria-expanded={edit} onClick={() => setEdit(!edit)}>
                   <SlidersHorizontal size={17} />
@@ -444,22 +577,25 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                         </button>
                       </div>
                     </div>
-                    <div className="b-choice lt-aspects">
-                      {(["portrait", "square", "landscape"] as const).map((aspect) => (
-                        <button
-                          key={aspect}
-                          type="button"
-                          data-aspect={aspect}
-                          aria-pressed={spec.aspect === aspect}
-                          onClick={() => {
-                            setSpec({ ...spec, aspect });
-                            setPose({ ...centre, angle: pose.angle });
-                          }}
-                        >
-                          {aspect === "portrait" ? "4 : 5" : aspect === "square" ? "1 : 1" : "5 : 4"}
-                        </button>
-                      ))}
-                    </div>
+                    {!g.base && g.copies === 1 && !lockedWidth(g.shape) && (
+                      <div className="b-choice lt-aspects">
+                        {(["portrait", "square", "landscape"] as const).map((aspect) => (
+                          <button
+                            key={aspect}
+                            type="button"
+                            data-aspect={aspect}
+                            aria-pressed={g.width === Math.round(spec.height * aspects[aspect])}
+                            disabled={spec.height * aspects[aspect] > 210 || spec.height * aspects[aspect] < (spec.style === "arc" ? 45 : 28)}
+                            onClick={() => {
+                              change({ ...spec, aspect, width: Math.round(spec.height * aspects[aspect]) });
+                              setPose({ ...centre, angle: pose.angle });
+                            }}
+                          >
+                            {aspect === "portrait" ? "4 : 5" : aspect === "square" ? "1 : 1" : "5 : 4"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <Range
                       name="zoom"
                       title={t("მასშტაბი", "Zoom", "Масштаб")}
@@ -517,22 +653,6 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                       value={tone.detail}
                       onChange={(detail) => setTone({ ...tone, detail })}
                     />
-                    <fieldset>
-                      <legend>{t("ჩარჩო", "Frame", "Рамка")}</legend>
-                      <div className="b-choice">
-                        {([3, 5] as const).map((frame) => (
-                          <button
-                            key={frame}
-                            type="button"
-                            data-frame={frame}
-                            aria-pressed={spec.frame === frame}
-                            onClick={() => setSpec({ ...spec, frame })}
-                          >
-                            {frame} {mm}
-                          </button>
-                        ))}
-                      </div>
-                    </fieldset>
                     <label className="lt-select">
                       {t("ფენის სისქე", "Thickness range", "Толщина рельефа")}
                       <select name="range" value={spec.range} onChange={(e) => setSpec({ ...spec, range: e.target.value as Spec["range"] })}>

@@ -468,3 +468,203 @@
     font-size: 12px;
   }
 }
+
+.lt-fields,
+.lt-studio .lt-shapes,
+.lt-studio .lt-cuts,
+.lt-count,
+.lt-panels {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.lt-studio .lt-cuts button {
+  flex-direction: column;
+  font-size: 12px;
+  gap: 5px;
+  min-height: 64px;
+  padding: 7px 0;
+}
+.lt-studio .lt-shapes button,
+.lt-studio .lt-heights button {
+  font-size: 13px;
+}
+.lt-count {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.lt-count button {
+  min-height: 40px;
+}
+.lt-repeat {
+  margin-top: 12px;
+}
+.lt-fields {
+  grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+}
+.lt-base .lt-fields,
+.lt-extra .lt-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lt-fields > :only-child {
+  max-width: 100%;
+}
+.lt-input {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  align-content: end;
+  font-weight: 600;
+  font-size: 13px;
+}
+.lt-input > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: white;
+  overflow: hidden;
+  padding: 0 11px 0 0;
+}
+.lt-input input {
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0 10px 11px;
+  background: transparent;
+  font-size: 16px;
+  outline: none;
+}
+.lt-input > span:focus-within {
+  outline: 2px solid var(--pine);
+}
+.lt-input > span:has([aria-invalid="true"]) {
+  outline-color: #bb5829;
+}
+.lt-studio .lt-input small {
+  font-weight: 500;
+  font-size: 11px;
+}
+.lt-extra {
+  padding: 14px;
+}
+.lt-base > small,
+.lt-extra > small,
+.lt-panels + small {
+  display: block;
+  margin-top: 9px;
+  line-height: 1.55;
+}
+.lt-base i {
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: repeating-linear-gradient(10deg, #ad7243, #e7bb89 3px, #e2b27f 4px);
+}
+.lt-base .lt-walnut {
+  background: repeating-linear-gradient(10deg, #563222, #865332 3px, #865937 4px);
+}
+.lt-panels {
+  display: flex;
+}
+.lt-panels button {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  min-height: 68px;
+  border: 1px dashed #7a9486;
+  color: var(--pine);
+  background: #eff4ee center/cover;
+}
+.lt-panels button[aria-pressed="true"] {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+  border-style: solid;
+}
+.lt-panels button span {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  background: #143a34d9;
+  color: #fff;
+  min-width: 18px;
+  border-radius: 12px;
+  font-size: 11px;
+}
+.lt-edit .lt-aspects button:disabled {
+  opacity: 0.4;
+}
+.lt-studio .lt-stand-download {
+  background: #845939;
+}
+.lt-studio .lt-scene[data-style="globe"][data-lit="true"] {
+  background: radial-gradient(ellipse at 50% 49%, #eaaf69 1%, #8b6442 27%, #394539 52%, #172f2c 82%);
+}
+.lt-scene[data-style="globe"]:after {
+  inset: 81% 19% 5%;
+}
+.lt-scene[data-style="globe"]:before {
+  inset: 58% 0 0;
+}
+.lt-webgl[data-render="2d"] canvas {
+  box-shadow: none;
+  filter: drop-shadow(0 10px 20px #301d0d55);
+}
+@media (max-width: 540px) {
+  .lt-studio .lt-cuts,
+  .lt-studio .lt-shapes,
+  .lt-fields {
+    gap: 6px;
+  }
+  .lt-studio .lt-cuts button {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .lt-studio .lt-heights button,
+  .lt-studio .lt-shapes button {
+    font-size: 11px;
+    padding-inline: 1px;
+  }
+  .lt-studio .lt-shapes button {
+    min-height: 73px;
+  }
+  .lt-fields {
+    grid-template-columns: repeat(auto-fit, minmax(85px, 1fr));
+  }
+  .lt-input {
+    font-size: 11px;
+  }
+  .lt-input > span:nth-child(2) {
+    padding-right: 7px;
+  }
+  .lt-studio .lt-input small {
+    font-size: 10px;
+  }
+  .lt-base .lt-input {
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .lt-studio .lt-cuts,
+  .lt-studio .lt-shapes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lt-studio .lt-cuts button {
+    flex-direction: row;
+    min-height: 43px;
+    font-size: 11px;
+  }
+}
+
+.lt-positions {
+  margin-top: 12px;
+}
+.lt-studio .lt-positions button {
+  font-size: 12px;
+  min-height: 40px;
+}

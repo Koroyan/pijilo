@@ -5,8 +5,11 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { isAdmin } from "@/lib/admin/auth";
 import { settings, folder } from "@/lib/lithophane/server";
-import { brightness, readSpec, layout, point, relief, indexAt } from "@/lib/lithophane/engine";
-import { stl, stlInfo } from "@/lib/lithophane/stl";
+import { readSpec, layout, relief, priceFor, shapeNames } from "@/lib/lithophane/engine";
+import { baseGuide } from "@/lib/lithophane/guide";
+import { joint } from "@/lib/lithophane/solids";
+import { proof } from "@/lib/lithophane/proof";
+import { printable } from "@/lib/lithophane/stl";
 import { isLocale } from "@/i18n/config";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
 import { normalizePhoto } from "@/lib/server/portrait-images";
@@ -29,8 +32,19 @@ export async function GET(req: NextRequest) {
   const map = await readFile(join(folder(ref), "tones.bin")).catch(() => null);
   if (!map || !spec || hash(map) !== row.map_hash) return error("invalid", 409);
   const g = layout(spec);
+  const part = req.nextUrl.searchParams.get("part") ?? "model";
+  if (part === "guide" && g.base)
+    return new Response(baseGuide(g), {
+      headers: {
+        ...headers,
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'",
+        "Content-Disposition": 'attachment; filename="PIJILO-' + ref + "-base-" + g.base.stand + 'mm.svg"',
+      },
+    });
+  if (part !== "model" && (part !== "base" || !g.base)) return error("missing", 404);
   const field = relief(g, map);
-  const chunks = stl(g, (x, y, t) => point(g, x, y, t ?? field[indexAt(g, x, y)]));
+  const { bytes, chunks } = printable(g, field, part);
   // Generate on demand with backpressure. Do not store large STL files or buffer the whole mesh.
   const stream = new ReadableStream<Uint8Array>({
     pull(ctrl) {
@@ -46,8 +60,9 @@ export async function GET(req: NextRequest) {
     headers: {
       ...headers,
       "Content-Type": "model/stl",
-      "Content-Length": String(stlInfo(g).bytes),
-      "Content-Disposition": 'attachment; filename="PIJILO-' + ref + "-" + spec.style + "-" + spec.height + 'mm.stl"',
+      "Content-Length": String(bytes),
+      "Content-Disposition":
+        'attachment; filename="PIJILO-' + ref + "-" + (part === "base" ? "base-" + g.base!.stand : spec.style + "-" + spec.height) + 'mm.stl"',
     },
   });
 }
@@ -58,7 +73,7 @@ export async function POST(req: NextRequest) {
   if (!config.open) return error("closed", 503);
   if (!allow("litho:" + ipFrom(req.headers), 12, 3600000)) return error("limit", 429);
   const length = Number(req.headers.get("content-length"));
-  if (!Number.isSafeInteger(length) || length < 1 || length > 14 * 1024 * 1024) return error("size", 413);
+  if (!Number.isSafeInteger(length) || length < 1 || length > 76 * 1024 * 1024) return error("size", 413);
   const f = await req.formData().catch(() => null);
   if (!f) return error("fields");
   const get = (key: string) => String(f.get(key) ?? "").trim();
@@ -90,34 +105,72 @@ export async function POST(req: NextRequest) {
   }
   const spec = readSpec(raw);
   if (!spec) return error("fields");
-  const price = config.prices[spec.style + "-" + spec.height];
+  const price = priceFor(config.prices, spec);
   const delivery = config.delivery[area];
   if (get("delivery") !== String(delivery) || get("price") !== String(price ?? "quote")) return error("price", 409);
   const g = layout(spec);
   const input = f.get("tones");
-  if (!(input instanceof File) || input.size !== g.cols * g.rows) return error("photo");
+  if (!(input instanceof File) || input.size !== g.cols * g.rows * g.images) return error("photo");
   const map = new Uint8Array(await input.arrayBuffer());
-  if (!map.some((v) => Math.abs(map[0] - v) > 3)) return error("flat");
-  const file = f.get("photo");
-  if (!(file instanceof File)) return error("photo");
-  const jpg = await normalizePhoto(file);
-  if (!jpg) return error("photo");
+  const files = f.getAll("photo");
+  if (files.length !== g.images) return error("photo");
+  const sources: Buffer[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const tones = map.subarray(i * g.cols * g.rows, (i + 1) * g.cols * g.rows);
+    if (!tones.some((v) => Math.abs(v - tones[0]) > 3)) return error("flat");
+    const jpg = await normalizePhoto(files[i]);
+    if (!jpg) return error("photo");
+    sources.push(jpg);
+  }
   const mapHash = hash(map);
   const submission = createHash("sha256")
-    .update(JSON.stringify([spec, mapHash, hash(jpg), name, phone, area, address, notes, price, delivery, locale]))
+    .update(JSON.stringify([spec, mapHash, ...sources.map(hash), name, phone, area, address, notes, price, delivery, locale]))
     .digest("hex");
   const existing = () => one<{ reference: string }>("SELECT reference FROM lithophane_orders WHERE submission=?", submission)?.reference;
   const duplicate = existing();
   if (duplicate) return success(duplicate);
   const ref = "LT-" + randomBytes(6).toString("hex").toUpperCase();
   const dir = folder(ref);
-  const kind = { flat: "ბრტყელი", arc: "რკალი 90°", lantern: "ცილინდრი · ფოტო 3 მხარეს" }[spec.style];
+  const kind = {
+    flat: "ბრტყელი · " + shapeNames[g.shape],
+    arc: "რკალი 90°",
+    lantern: (g.faceted ? "წახნაგებიანი სანათი · " : "ცილინდრი · ") + g.copies + " სექცია · " + g.images + " ფოტო",
+    globe: "სფერო · ხის LED სადგამი",
+  }[spec.style];
   const format = (mm: number) => Math.round(mm * 10) / 10;
-  const variant =
-    kind + " · " + spec.height / 10 + " სმ · " + (spec.style === "lantern" ? "Ø " : "") + format(g.span) + " × " + spec.height + " მმ";
+  const variant = kind + " · " + (g.base ? "Ø " + g.height : (g.copies > 1 ? "Ø " : "") + format(g.span) + " × " + spec.height) + " მმ";
+  const fit = g.base && joint(g);
   const details = [
-    "თეთრი PLA · ჩარჩო " + spec.frame + " მმ · რელიეფი " + g.min + "–" + g.max + " მმ · განათების გარეშე",
-    "მოდელის სიღრმე " + format(g.depth) + " მმ · STL ადმინში",
+    "თეთრი PLA · რელიეფი " + g.min + "–" + g.max + " მმ",
+    !g.base && "ჩარჩო " + spec.frame + " მმ · განათების გარეშე · მოდელის სიღრმე " + format(g.depth) + " მმ",
+    g.style === "arc" && "რკალის სიგრძე " + format(g.width) + " მმ",
+    !!g.hole &&
+      "ხვრელი Ø " +
+        g.hole +
+        " მმ · კიდემდე " +
+        spec.edge +
+        " მმ · ცენტრი ზემოდან " +
+        format(g.holeY) +
+        " მმ · მარცხნიდან " +
+        format(g.holeX) +
+        " მმ",
+    g.base &&
+      fit &&
+      [
+        (g.base.wood === "oak" ? "მუხა" : "კაკალი") + " Ø " + g.base.stand + " × " + g.base.rise + " მმ · LED ღიობი Ø " + g.base.opening + " მმ",
+        "ყელი Ø " +
+          format(fit.outer * 2) +
+          " × " +
+          g.base.neck +
+          " მმ · სადგამის ღარი Ø " +
+          format(fit.grooveIn * 2) +
+          "–" +
+          format(fit.grooveOut * 2) +
+          " მმ · სიღრმე " +
+          fit.seating +
+          " მმ",
+        "სრული სიმაღლე ≈ " + format(fit.assembled) + " მმ",
+      ].join("\n"),
     notes && "კომენტარი: " + notes,
   ]
     .filter(Boolean)
@@ -127,23 +180,20 @@ export async function POST(req: NextRequest) {
     { title: "მიწოდება", variant: area, qty: 1, lineTotal: delivery },
   ];
   const total = price === null ? null : Math.round((price + delivery) * 100) / 100;
-  const photos = ["preview.png", "photo.jpg"].map((file) => "lithophane/" + ref + "/" + file);
+  const filenames = sources.map((_, i) => (i ? "photo-" + (i + 1) + ".jpg" : "photo.jpg"));
+  const photos = ["preview.png", ...filenames].map((file) => "lithophane/" + ref + "/" + file);
   let saved = false;
   try {
     const surface = relief(g, map);
-    const pixel = Buffer.alloc(surface.length * 3);
-    for (let i = 0; i < surface.length; i++) {
-      const v = brightness(surface[i]);
-      pixel[3 * i] = Math.round(25 + 230 * v);
-      pixel[3 * i + 1] = Math.round(14 + 218 * v);
-      pixel[3 * i + 2] = Math.round(8 + 175 * v);
-    }
-    const preview = await sharp(pixel, { raw: { width: g.nx + 1, height: g.ny + 1, channels: 3 } })
+    const { rgba, width, height } = proof(g, surface);
+    const preview = await sharp(Buffer.from(rgba.buffer), { raw: { width, height, channels: 4 } })
+      .resize({ width: 1800, height: 1800, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#20362f" })
       .png()
       .toBuffer();
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(join(dir, "preview.png"), preview, { mode: 0o600 });
-    await writeFile(join(dir, "photo.jpg"), jpg, { mode: 0o600 });
+    for (let i = 0; i < sources.length; i++) await writeFile(join(dir, filenames[i]), sources[i], { mode: 0o600 });
     await writeFile(join(dir, "tones.bin"), map, { mode: 0o600 });
     const reference = tx(() => {
       const prior = existing();

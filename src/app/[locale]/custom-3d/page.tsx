@@ -70,9 +70,9 @@ export default async function Page({ params }: PageProps<"/[locale]/custom-3d">)
       badge: t("განათებით", "Backlit", "На просвет"),
       title: t("ლითოფანი", "Lithophane", "Литофания"),
       text: t(
-        "ფოტო, რომელიც სინათლეზე ჩნდება. შექმენი ბრტყელი პანელი, რკალი ან ცილინდრი და ნახე განათებული 3D მოდელი.",
-        "Reveal your photo with light. Make a flat panel, an arc or a cylinder and preview it in 3D.",
-        "Фотография, которая проявляется на свету. Выберите панель, дугу или цилиндр и посмотрите 3D-модель.",
+        "შექმენი ფოტო ბრელოკზე, თაღზე, რკალზე ან ხის სადგამიან სფეროზე. ცილინდრზე 6-მდე ფოტოს განათავსებ.",
+        "Design a keyring, a panel, an arc or a globe on a wooden LED base. Wrap up to six photos around a cylinder.",
+        "Создайте брелок, панель, дугу или сферу на деревянной LED-подставке. На цилиндре поместится до шести фото.",
       ),
     },
     {

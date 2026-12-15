@@ -1,3 +1,4 @@
+import { one } from "@/lib/server/db";
 import { RequestDelivery } from "@/components/admin/RequestDelivery";
 import { BustFiles } from "@/components/admin/BustFiles";
 import { StringArtFiles } from "@/components/admin/StringArtFiles";
@@ -18,6 +19,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const r = getRequest(decodeURIComponent(id));
   if (!r) notFound();
+  const globe =
+    r.id.startsWith("LT-") &&
+    one<{ id: string }>("SELECT reference as id FROM lithophane_orders WHERE reference=? AND json_extract(spec, '$.style')='globe'", r.id);
   const items = parseItems(r);
   const photos = parsePhotos(r);
   const digits = intlPhone(r.phone);
@@ -68,11 +72,21 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
           {r.id.startsWith("LT-") && (
             <Card title="ლითოფანი · საბეჭდი ფაილი">
               <a className="a-btn-primary" href={"/api/lithophane?ref=" + r.id} download>
-                <Download className="size-4" /> STL-ის ჩამოტვირთვა
+                <Download className="size-4" /> {globe ? "სფეროს STL" : "STL-ის ჩამოტვირთვა"}
               </a>
+              {globe && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <a className="a-btn-primary" href={"/api/lithophane?ref=" + r.id + "&part=base"} download>
+                    <Download className="size-4" /> სადგამის STL
+                  </a>
+                  <a className="a-btn-primary" href={"/api/lithophane?ref=" + r.id + "&part=guide"} download>
+                    <Download className="size-4" /> ხის შაბლონი 1:1 · SVG
+                  </a>
+                </div>
+              )}
               <p className="mt-3 text-sm text-muted">
-                მოდელი მილიმეტრებშია და ვერტიკალურად დგას. გამოიყენე თეთრი PLA და შეამოწმე შევსება სლაისერში.
-                ფაილი დამტკიცებული გამოსახულებიდან ჩამოტვირთვისას იქმნება. ცილინდრზე ფოტო სამჯერ მეორდება.
+                ზომები მილიმეტრებშია. ბეჭდვამდე სლაისერში შეამოწმე ორიენტაცია, შევსება და საყრდენები. გამოიყენე თეთრი PLA.
+                {globe && " ხის შაბლონი დაბეჭდე 100%-ზე. გადაამოწმე 50 მმ-იანი ხაზი და LED მოდულის მორგება."}
               </p>
             </Card>
           )}

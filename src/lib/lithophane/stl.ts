@@ -1,4 +1,5 @@
-import type { Layout } from "./engine";
+import { point, indexAt, type Layout } from "./engine.ts";
+import { flatSurface, globeSurface, baseSurface, type Surface } from "./solids.ts";
 
 type Vec = [number, number, number];
 type Point = (x: number, y: number, thickness?: number) => Vec;
@@ -12,6 +13,9 @@ export function stlInfo(g: Layout) {
 }
 export function* stl(g: Layout, p: Point) {
   const { columns: n, count } = stlInfo(g);
+  yield* encode(count, { g, p, n });
+}
+function* encode(count: number, source: Surface | { g: Layout; p: Point; n: number }) {
   const header = new Uint8Array(84);
   header.set(new TextEncoder().encode("PIJILO Lithophane v1 | millimetres | Z up"));
   new DataView(header.buffer).setUint32(80, count, true);
@@ -56,39 +60,60 @@ export function* stl(g: Layout, p: Point) {
     view = new DataView(chunk.buffer);
     return data;
   }
-  const { ny } = g;
-  const row = (y: number) => Array.from({ length: n + 1 }, (_, x) => p(x, y));
-  let lower = row(ny);
-  for (let y = ny - 1; y >= 0; y--) {
-    const upper = row(y);
-    for (let x = 0; x < n; x++) {
-      if (cursor + 100 > chunk.length) yield flush();
-      quad(lower[x], lower[x + 1], upper[x + 1], upper[x]);
+  if ("facets" in source) {
+    for (const [a, b, c] of source.facets()) {
+      if (cursor + 50 > chunk.length) yield flush();
+      triangle(a, b, c);
     }
-    lower = upper;
-  }
-  for (let x = 0; x < n; x++) {
-    if (cursor + 300 > chunk.length) yield flush();
-    const a = p(x, ny, 0),
-      b = p(x + 1, ny, 0),
-      c = p(x + 1, 0, 0),
-      d = p(x, 0, 0);
-    quad(a, d, c, b);
-    quad(lower[x], lower[x + 1], c, d);
-    quad(p(x + 1, ny), p(x, ny), a, b);
-  }
-  if (g.copies === 1) {
-    for (const x of [0, n]) {
-      const base = p(x, ny, 0);
-      for (let y = ny; y >= 0; y--) {
-        if (cursor + 50 > chunk.length) yield flush();
-        const a = p(x, y),
-          b = y === 0 ? p(x, 0, 0) : p(x, y - 1);
-        if (x === 0) triangle(base, a, b);
-        else triangle(base, b, a);
+  } else {
+    const { g, p, n } = source;
+    const { ny } = g;
+    const row = (y: number) => Array.from({ length: n + 1 }, (_, x) => p(x, y));
+    let lower = row(ny);
+    for (let y = ny - 1; y >= 0; y--) {
+      const upper = row(y);
+      for (let x = 0; x < n; x++) {
+        if (cursor + 100 > chunk.length) yield flush();
+        quad(lower[x], lower[x + 1], upper[x + 1], upper[x]);
+      }
+      lower = upper;
+    }
+    for (let x = 0; x < n; x++) {
+      if (cursor + 300 > chunk.length) yield flush();
+      const a = p(x, ny, 0),
+        b = p(x + 1, ny, 0),
+        c = p(x + 1, 0, 0),
+        d = p(x, 0, 0);
+      quad(a, d, c, b);
+      quad(lower[x], lower[x + 1], c, d);
+      quad(p(x + 1, ny), p(x, ny), a, b);
+    }
+    if (g.copies === 1) {
+      for (const x of [0, n]) {
+        const base = p(x, ny, 0);
+        for (let y = ny; y >= 0; y--) {
+          if (cursor + 50 > chunk.length) yield flush();
+          const a = p(x, y),
+            b = y === 0 ? p(x, 0, 0) : p(x, y - 1);
+          if (x === 0) triangle(base, a, b);
+          else triangle(base, b, a);
+        }
       }
     }
   }
   if (faces !== count) throw Error("Incomplete STL");
   if (cursor) yield flush();
+}
+
+export function printable(g: Layout, field: Float32Array, part: "model" | "base" = "model") {
+  const surface =
+    part === "base"
+      ? baseSurface(g)
+      : g.base
+        ? globeSurface(g, field)
+        : g.style === "flat" && (g.shape !== "rectangle" || g.hole)
+          ? flatSurface(g, field)
+          : null;
+  if (surface) return { bytes: 84 + surface.count * 50, chunks: encode(surface.count, surface) };
+  return { bytes: stlInfo(g).bytes, chunks: stl(g, (x, y, t) => point(g, x, y, t ?? field[indexAt(g, x, y)])) };
 }

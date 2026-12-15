@@ -53,15 +53,19 @@ npm start
 
 ## Lithophane studio
 
-![Lithophane editor in Georgian](docs/PIJILO-Lithophane.webp)
+![Globe on a wooden LED base, heart keyring and faceted photo lamp](docs/PIJILO-Lithophane-Samples.webp)
+
+[View the Georgian lithophane editor](docs/PIJILO-Lithophane.webp)
 
 Open `/{locale}/custom-3d/lithophane`. The sample can be explored without sharing any images. To order, upload your own JPG, PNG or WebP, at least 300 pixels on both sides and up to 12 MB. The browser handles rotation, cropping, exposure, contrast, sharpening, automatic levels and the backlight simulation. The 3D viewer has a 2D fallback. The illuminated preview is an approximation. White filament, lamp intensity and viewing distance affect the finished piece.
 
-- Choose a flat panel, a 90° arc or an open cylinder showing the same photo on three sides. Heights are 100, 120 and 150 mm. Select portrait, square or landscape, a 3 or 5 mm frame, and one of three printable relief ranges. Light hardware is excluded.
-- Enter GEL prices in the nine `LITHO_PRICE_<FLAT|ARC|LANTERN>_<100|120|150>` variables. An empty field means a quote. Delivery comes from the shop settings. A price change requires a fresh confirmation.
-- Submitting stores the normalized source, flat proof, processed tone map and print parameters with an `LT-` reference. The existing Telegram queue sends the order, proof and photo when configured. The owner can download a binary STL from the request in Admin. The server verifies the tone map digest and streams the solid on demand, so a large mesh is never stored in the database or sent through Telegram.
-- The STL uses millimetres, Z up, a surface grid at up to 0.20 mm pitch and an inverse exponential transmission curve. The rim is tapered on the inside. Check the slicer preview, orientation, bed adhesion and a sample at your actual light before producing a customer order. Start with white PLA, solid walls and fine layers. Check a flat panel for stability and add a brim if needed.
-- After `npm run build`, run `npm run test:lithophane`. It checks all 162 option combinations for dimensions, each shape for a closed oriented shell on a test grid, authenticated production downloads, order deduplication, price checks and a loopback Telegram delivery.
+- Flat prints support rectangles, squares, circles, hearts, hexagons, ovals, arches and diamonds. Enter 28–210 mm dimensions. A square, circle, heart or diamond keeps equal width and height. The 45 mm keyring preset can be edited. Enable the through-hole independently, adjust diameter (2–8 mm in 0.5 mm steps, capped for small pieces) and edge allowance (2–5 mm). On hearts put it on either lobe or in a reinforced centre tab.
+- A 90° arc has separate height and inner arc length. Round cylinders have two to six panels. Choose flat faces for a three- to six-sided prism. Height is 45–200 mm and outside diameter is 55–190 mm (circumscribed circle for a prism). Upload one image per panel in order or repeat one. Each slot keeps its own crop, rotation and tone settings. Missing photos show the sample and block checkout. Allow up to 76 MiB per multipart order at the reverse proxy.
+- The globe uses a front projection and a hollow 70–190 mm shell. The adjustable neck sits 2 mm into a wooden LED base. Select oak or walnut and specify the base diameter, thickness, neck height and clear LED aperture. Admin provides separate globe and base STL files plus a 1:1 SVG drilling template. Print at 100% on paper large enough for the template and measure the 50 mm scale bar. The through-hole and recess are dimensioned for the selected aperture, with 0.3 mm clearance per side around the collar. Check the fit against the actual LED module and machine a test piece. The wood finish is an order preference. Hardware and wiring are not modeled.
+- Configure GEL prices via `LITHO_PRICE_<FLAT|ARC|LANTERN|GLOBE>_<100|120|150>`. Empty prices and custom outlines, holes, sizes and multi-photo lamps are quotes. Standard globe prices include the default oak LED base. Standard cylinder pricing applies to the three-panel round single-photo model when height and diameter match, and to legacy cylinders. Delivery uses shop settings.
+- Each order retains its normalized photos, proof, tone maps and parameters under one private `LT-` reference. The existing Telegram queue sends order details, proof and photos when configured. Admin downloads stream on demand after checking the tone map digest. Legacy orders remain readable.
+- Output units are millimetres. Shaped flats are exported back down with relief above +Z. Arc, cylinder, original rectangular and globe models stand upright. Check orientation, overhangs, wall thickness, adhesion and actual light transmission in a test print before producing customer orders. Verify the neck, globe overhangs and base fit in particular.
+- After `npm run build`, run `npm run test:lithophane`. It covers 162 legacy settings, closed oriented surfaces, ring holes, multi-photo lamps, globe and base fit, private production downloads, pricing, duplicate orders and local Telegram delivery.
 
 ## OpenAI image edits and cost tracking
 
