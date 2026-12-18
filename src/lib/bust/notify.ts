@@ -6,6 +6,7 @@ import { gel } from "@/lib/admin/format";
 import { one } from "@/lib/server/db";
 import { getDelivery } from "@/lib/server/settings";
 import { escapeHtml, ownerChat, telegram, telegramConfigured, type Keyboard } from "@/lib/telegram";
+import { orderHeader, requestButtons } from "@/lib/order-categories";
 import { folder, type Row } from "./jobs";
 import { views, type Base, type Filament, type Slot, type Spec } from "./shared";
 
@@ -121,8 +122,7 @@ export async function notifyBustOrder(c: BustContact, attempt: import("../server
       ? "✋ <b>შეკვეთა AI-ის გარეშე</b> — მოდელი ხელით მოსამზადებელია ფოტოების მიხედვით."
       : `⚠️ <b>ავტომატური მოდელი ვერ დასრულდა</b>${r.problem ? ` (${escapeHtml(PROBLEM[r.problem] ?? r.problem)})` : ""} — მასალა ადმინშია.`;
   const text = [
-    `🗿 <b>Custom 3D — ახალი შეკვეთა</b>`,
-    `№ <code>${escapeHtml(c.reference)}</code>`,
+    ...orderHeader("bust", c.reference),
     "",
     `<b>${spec.count === 2 ? "წყვილის ბიუსტი" : "ბიუსტი"}</b> · ${spec.height / 10} სმ (სადგამით)`,
     mm ? `📐 ${mm.join(" × ")} მმ — სიგანე × სიღრმე × სიმაღლე` : null,
@@ -146,7 +146,7 @@ export async function notifyBustOrder(c: BustContact, attempt: import("../server
   ]
     .filter((l) => l !== null)
     .join("\n");
-  const buttons: Keyboard = admin ? [[{ text: "📂 ადმინში გახსნა", url: admin }]] : [];
+  const buttons: Keyboard = requestButtons(c.reference, "new", admin);
   await attempt("details", () =>
     telegram("sendMessage", {
       chat_id: chat,
@@ -180,12 +180,14 @@ export async function notifyBustOrder(c: BustContact, attempt: import("../server
       if (album.length === 1) {
         form.set("photo", form.get("p0") as File);
         form.delete("p0");
-        form.set("caption", `№ ${c.reference} · ${album[0].caption}`);
+        form.set("caption", `🗿 № ${c.reference} · ${album[0].caption}\n#ბიუსტი #შეკვეთა`);
         return telegram("sendPhoto", form, 90_000);
       }
       form.set(
         "media",
-        JSON.stringify(album.map((f, i) => ({ type: "photo", media: `attach://p${i}`, caption: i === 0 ? `№ ${c.reference} · ${f.caption}` : f.caption }))),
+        JSON.stringify(
+          album.map((f, i) => ({ type: "photo", media: `attach://p${i}`, caption: i === 0 ? `🗿 № ${c.reference} · ${f.caption}\n#ბიუსტი #შეკვეთა` : f.caption })),
+        ),
       );
       return telegram("sendMediaGroup", form, 90_000);
     });

@@ -37,7 +37,7 @@ async function generate({ job, cm, spec, anchor, started }: Task & { started: nu
     // Only the owner can request a new paid attempt. Stop the batch on a credentials or quota error.
     tx(() => {
       run("UPDATE figurine_sheets SET state='failed',problem=? WHERE job=? AND cm=? AND state='running' AND started=?", code, job, cm, started);
-      if (["auth", "disabled", "busy", "rejected"].includes(code))
+      if (["auth", "disabled", "busy", "rejected", "quota"].includes(code))
         run("UPDATE figurine_sheets SET state='failed',problem=? WHERE job=? AND state='queued'", code, job);
     });
   }

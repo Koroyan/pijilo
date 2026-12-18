@@ -422,7 +422,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
   const swatches = (
     <fieldset>
       <legend>
-        {t("ფილამენტის ფერი", "Filament color", "Цвет филамента")} <small> · {palette[color]}</small>
+        {t("ფერი", "Colour", "Цвет")} <small> · {palette[color]}</small>
       </legend>
       <div className="b-colors">
         {(Object.keys(colors) as Filament[]).map((k) => (
@@ -654,7 +654,7 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
                   <p>
                     {t(
                       "ატვირთე სახის ფოტო. აირჩიე სადგამი, ფერი და შენი წარწერა.",
-                      "Start with a portrait. Choose a base, a filament color and your own inscription.",
+                      "Start with a portrait. Choose a base, a colour and your own inscription.",
                       "Загрузите портрет. Выберите подставку, цвет и надпись.",
                     )}
                   </p>
@@ -916,8 +916,8 @@ export function Studio({ locale, config, open }: { locale: Spec["locale"]; confi
                       <p>
                         {t(
                           "დაატრიალე და შეამოწმე მოდელი. საბოლოო ფერი შეიძლება ოდნავ განსხვავდებოდეს.",
-                          "Rotate and inspect your model. Physical filament color may vary.",
-                          "Поверните модель. Оттенок филамента может отличаться.",
+                          "Rotate and inspect your model. The real colour may vary slightly.",
+                          "Поверните модель. Реальный цвет может немного отличаться.",
                         )}
                       </p>
                       <strong>{job.mm?.join(" × ")} mm</strong>

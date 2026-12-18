@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { site } from "@/config/site";
 import { gel } from "@/lib/admin/format";
 import { escapeHtml, ownerChat, telegram, telegramConfigured, type Keyboard } from "@/lib/telegram";
+import { hashtags, orderHeader, requestButtons } from "@/lib/order-categories";
 import { folder } from "./server";
 
 /**
@@ -58,8 +59,7 @@ export async function notifyStringArt(o: StringOrder, attempt: import("../server
   const print = o.kind === "print";
   const product = print
     ? [
-        `🖨 <b>ბეჭდვადი String Art — ახალი შეკვეთა</b>`,
-        `№ <code>${escapeHtml(o.reference)}</code>`,
+        ...orderHeader("string-print", o.reference),
         "",
         `🖼 ${SHAPE[o.shape] ?? o.shape} · ${o.size / 10} სმ · ${o.pins} ქინძისთავი · ძაფის გარეშე, ერთ ნაწილად`,
         s
@@ -68,8 +68,7 @@ export async function notifyStringArt(o: StringOrder, attempt: import("../server
         "🖨 Bambu Lab P2S · საქშენი 0.4 მმ · Textured PEI",
       ]
     : [
-        `🧵 <b>String Art — ახალი შეკვეთა</b>`,
-        `№ <code>${escapeHtml(o.reference)}</code>`,
+        ...orderHeader("string-art", o.reference),
         "",
         `🖼 ${SHAPE[o.shape] ?? o.shape} · ${o.size / 10} სმ · ${o.pins} ლურსმანი${
           s?.style === "nail" ? " — ლითონის, 1.2 × 20 მმ (ჩარჩოს ხვრელებში ჩასარჭობი)" : s ? " — დაბეჭდილი" : ""
@@ -98,7 +97,7 @@ export async function notifyStringArt(o: StringOrder, attempt: import("../server
   ]
     .filter((l) => l !== null)
     .join("\n");
-  const buttons: Keyboard = admin ? [[{ text: "📂 ადმინში გახსნა", url: admin }]] : [];
+  const buttons: Keyboard = requestButtons(o.reference, "new", admin);
   await attempt("details", () =>
     telegram("sendMessage", {
       chat_id: chat,
@@ -111,7 +110,11 @@ export async function notifyStringArt(o: StringOrder, attempt: import("../server
 
   // The preview and the customer's crop, side by side in one album.
   const pictures = [
-    { file: "preview.png", type: "image/png", caption: `№ ${o.reference} · ${print ? "ბეჭდვადი " : ""}String Art ესკიზი` },
+    {
+      file: "preview.png",
+      type: "image/png",
+      caption: `${print ? "🖨" : "🧵"} № ${o.reference} · ${print ? "ბეჭდვადი " : ""}String Art ესკიზი\n${hashtags(print ? "string-print" : "string-art")}`,
+    },
     { file: "photo.jpg", type: "image/jpeg", caption: "მყიდველის ფოტო (ჩაჭრილი)" },
   ];
   const present: typeof pictures = [];

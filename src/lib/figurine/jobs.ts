@@ -129,8 +129,18 @@ export function place(owner: string, id: string, o: Order) {
     const photos = [...(approved ? [filename(o.cm)] : []), ...spec.angles.map(original)].map((file) => "pijilo/" + id + "/" + file);
     const items = [
       {
-        title: "PIJILO ფიგურა",
-        variant: (spec.count === 2 ? "წყვილი ერთ სადგამზე" : "ერთი ადამიანი") + " · " + o.cm + " სმ",
+        title: spec.subject === "pet" ? "შინაური ცხოველის ფიგურა" : "PIJILO ფიგურა",
+        variant:
+          (spec.subject === "pet"
+            ? spec.count === 2
+              ? "ორი ცხოველი ერთ სადგამზე"
+              : "ერთი ცხოველი"
+            : spec.count === 2
+              ? "წყვილი ერთ სადგამზე"
+              : "ერთი ადამიანი") +
+          " · " +
+          o.cm +
+          " სმ",
         qty: 1,
         lineTotal: price,
       },

@@ -25,6 +25,12 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname.startsWith("/media/")) return;
+  // A voice plaque's QR opens /m/<token>: one page in its own layout, the same for every language.
+  if (pathname.startsWith("/m/")) {
+    const res = NextResponse.next();
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
+  }
 
   const hasLocale = locales.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`));
   if (hasLocale) return;

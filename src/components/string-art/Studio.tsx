@@ -106,15 +106,18 @@ export function StringArtStudio({
   config,
   open,
   kind = "thread",
+  admin = false,
 }: {
   locale: Locale;
   config: StringConfig;
   open: boolean;
   kind?: Kind;
+  admin?: boolean;
 }) {
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "en" ? en : ru);
   // Thread String Art (a printed frame, wound by hand) or printed String Art (the lines printed).
   const print = kind === "print";
+  const product = print ? "String Art 3D" : "String Art";
   const sizeList = print ? printSizes : sizes;
   const pinList = print ? printPins : pinCounts;
   const fits = (s: Shape, sz: number, p: number) => (print ? printFits(s, sz, p) : !!pinStyle(s, sz, p));
@@ -162,13 +165,16 @@ export function StringArtStudio({
   const submitting = useRef(false);
   const presetPins = (p: number) => (print ? physicalPins(shape, size, p) : p);
   const actualPins = presetPins(pinCount);
+  const detailLevels = pinList.filter((p, i) => fits(shape, size, p) &&
+    (i === pinList.length - 1 || presetPins(p) !== presetPins(pinList[i + 1])));
+  const detailIndex = detailLevels.findIndex((p) => presetPins(p) === actualPins);
   const steps = (s: number) => {
     setDistance(false);
     setStep(s);
     setView(s === 0 ? "photo" : "art");
     setOriginal(false);
     setErr("");
-    document.querySelector(s === 2 ? ".b-form" : "#studio")?.scrollIntoView({ block: "start" });
+    requestAnimationFrame(() => document.querySelector(s === 2 ? ".b-form" : "#studio")?.scrollIntoView({ block: "start" }));
   };
   // The target and the sequence must both belong to the current immutable input.
   const job = useMemo(
@@ -177,7 +183,7 @@ export function StringArtStudio({
   );
   const current = !!result && result.job === job;
   const running = !!img && !current && !failed;
-  const metres = !print && result && current ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
+  const metres = admin && !print && result && current ? threadMetres(result.shape, result.pins, result.sequence, result.size) : 0;
   const price = (print ? config.printPrices : config.prices)[String(size)] ?? null;
   const parts = !print && size > 250 ? 4 : 1;
   const style = print ? null : pinStyle(shape, size, pinCount);
@@ -229,6 +235,7 @@ export function StringArtStudio({
       setOriginal(false);
       setResult(null);
       setTarget(null);
+      requestKey.current = "";
       setFailed(false);
       setProgress(0);
       setAdj({ ...defaultAdjust, invert: adj.invert });
@@ -239,6 +246,7 @@ export function StringArtStudio({
       touched.current = false;
       setFaces([]);
       setFraming("searching");
+      if (window.innerWidth <= 900) requestAnimationFrame(() => canvas.current?.closest(".b-stage")?.scrollIntoView({ block: "start" }));
       findCrop(im)
         .catch(() => null)
         .then((found) => {
@@ -462,6 +470,7 @@ export function StringArtStudio({
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     if (!validPhone(String(f.get("phone")))) {
+      e.currentTarget.querySelector<HTMLInputElement>('[name="phone"]')?.focus();
       setErr(t("შეამოწმე ტელეფონის ნომერი.", "Check the phone number.", "Проверьте номер телефона."));
       return;
     }
@@ -497,7 +506,7 @@ export function StringArtStudio({
       const data = await res.json();
       if (!res.ok) throw Error(data.error);
       setReference(data.reference);
-      document.getElementById("studio")?.scrollIntoView({ block: "start" });
+      requestAnimationFrame(() => document.querySelector(".b-form")?.scrollIntoView({ block: "start" }));
     } catch (e) {
       setErr(
         (e as Error).message === "limit"
@@ -583,7 +592,7 @@ export function StringArtStudio({
           <ArrowLeft size={15} />
           Personalized 3D
         </a>
-        <span>/</span> {print ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art") : "String Art"}
+        <span>/</span> {product}
       </div>
       <div className="b-shell">
         <div className="b-stage">
@@ -655,9 +664,11 @@ export function StringArtStudio({
                 <button type="button" onClick={showLarge} aria-label={t("გადიდება", "Enlarge", "Увеличить")}>
                   <Maximize2 size={16} />
                 </button>
-                <button type="button" onClick={download} aria-label={t("ესკიზის შენახვა", "Save preview", "Сохранить эскиз")}>
-                  <Download size={17} />
-                </button>
+                {admin && (
+                  <button type="button" onClick={download} aria-label={t("ესკიზის შენახვა", "Save preview", "Сохранить эскиз")}>
+                    <Download size={17} />
+                  </button>
+                )}
               </div>
             )}
             {img && running && (
@@ -673,21 +684,21 @@ export function StringArtStudio({
               <span className="sa-dot" />
               {t("ნიმუში", "Example", "Пример")} ·{" "}
               {print
-                ? t("3D ბეჭდვა · 15–25 სმ", "3D print · 15–25 cm", "3D-печать · 15–25 см")
+                ? t("3D პორტრეტი · 15–25 სმ", "3D portrait · 15–25 cm", "3D-портрет · 15–25 см")
                 : t("ხელით დახვეული ძაფი · 20–45 სმ", "Hand-wound thread · 20–45 cm", "Ручная намотка · 20–45 см")}
             </div>
           ) : (
             <div className="b-caption">
               <span className="sa-dot" style={{ background: print ? (white ? "#f1f1ec" : "#151517") : frameColors[frameColor] }} />
               <div>
-                {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {actualPins}{" "}
-                {print ? t("წერტილი", "points", "точек") : t("ლურსმანი", "pins", "гвоздей")}
+                {sample && <>{t("ნიმუში", "Example", "Пример")} · </>}
+                {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")}
+                {admin && <> · {actualPins} {print ? t("წერტილი", "points", "точек") : t("ლურსმანი", "pins", "гвоздей")}</>}
                 {lines > 0 && (
                   <strong>
-                    {lines} {t("ხაზი", "lines", "линий")} ·{" "}
-                    {print
-                      ? t("დაბეჭდილი, ძაფის გარეშე", "printed, no thread", "печать, без нити")
-                      : `≈ ${metres} ${t("მ ძაფი", "m of thread", "м нити")}`}
+                    {admin ? <>{lines} {t("ხაზი", "lines", "линий")}{!print && <> · ≈ {metres} {t("მ ძაფი", "m of thread", "м нити")}</>}</>
+                      : print ? t("ხაზების ფერი", "Line colour", "Цвет линий") + " · " + (white ? colorName.white : colorName.black)
+                      : t("ჩარჩო", "Frame", "Рамка") + " · " + colorName[frameColor]}
                   </strong>
                 )}
               </div>
@@ -730,7 +741,7 @@ export function StringArtStudio({
               ? t("შეკვეთა მიღებულია", "Order received", "Заказ принят")
               : step === 0
                 ? print
-                  ? t("String Art ფოტოდან", "Printed String Art", "String Art по фото")
+                  ? product
                   : t("შენი String Art", "Your String Art", "Ваш String Art")
                 : step === 1
                   ? print
@@ -740,20 +751,14 @@ export function StringArtStudio({
           </h1>
 
           {reference ? (
-            <div className="b-stack">
+            <div className="b-stack" role="status">
               <strong className="b-code">{reference}</strong>
               <p>
-                {print
-                  ? t(
-                      "ნომერი შეინახე. ფასს და ვადას დაგიდასტურებთ, მერე დავბეჭდავთ.",
-                      "Save your reference. We’ll confirm the price and timing, then print it.",
-                      "Сохраните номер. Мы подтвердим цену и сроки, затем напечатаем.",
-                    )
-                  : t(
-                      "ნომერი შეინახე. ფასს და ვადას დაგიდასტურებთ, მერე დავბეჭდავთ ჩარჩოს და ხელით დავახვევთ ძაფს.",
-                      "Save your reference. We’ll confirm the price and timing, then print the frame and wind the thread by hand.",
-                      "Сохраните номер. Мы подтвердим цену и сроки, затем напечатаем рамку и вручную натянем нить.",
-                    )}
+                {t(
+                  "შეინახე შეკვეთის ნომერი. ფასსა და დამზადების ვადას დაგიდასტურებთ.",
+                  "Save your order number. We’ll contact you to confirm the price and timing.",
+                  "Сохраните номер заказа. Мы свяжемся с вами и уточним цену и сроки.",
+                )}
               </p>
               <button type="button" className="b-main" onClick={() => location.reload()}>
                 {t("ახალი String Art", "New String Art", "Новый String Art")}
@@ -766,14 +771,14 @@ export function StringArtStudio({
                 <p>
                   {print
                     ? t(
-                        "აირჩიე ერთი ადამიანის ან წყვილის ფოტო. ნახე, როგორ გადაიქცევა პორტრეტი 3D პრინტერზე დაბეჭდილ ხაზებად.",
-                        "Start with a close-up of one person or a couple. See how fine strands of printed filament form your portrait.",
-                        "Выберите крупный портрет одного человека или пары. Посмотрите, как тонкие нити пластика образуют портрет.",
+                        "ატვირთე ერთი ადამიანის ან წყვილის ახლო კადრი და ნახე, როგორ გამოიყურება შენი პორტრეტი თხელი რელიეფური ხაზებით.",
+                        "Start with a close-up of one person or a couple. See your portrait take shape in fine raised lines.",
+                        "Загрузите крупный план одного человека или пары. Посмотрите, как тонкие рельефные линии образуют портрет.",
                       )
                     : t(
-                        "შენი პორტრეტი ერთი უწყვეტი ძაფით. ჩარჩოს 3D პრინტერზე ვბეჭდავთ, ძაფს ხელით ვახვევთ.",
-                        "A portrait made with one continuous thread. We print the frame in 3D and wind the thread by hand.",
-                        "Ваш портрет из одной непрерывной нити. Мы печатаем рамку на 3D-принтере и натягиваем нить вручную.",
+                        "შენი პორტრეტი ერთი უწყვეტი ძაფით, რომელსაც ჩარჩოზე ხელით ვახვევთ. ატვირთე ფოტო და შეარჩიე ფორმა.",
+                        "We wind one continuous thread around a frame by hand. Upload a photo and choose a shape for your portrait.",
+                        "Мы вручную натягиваем одну непрерывную нить на рамку. Загрузите фото и выберите форму портрета.",
                       )}
                 </p>
               )}
@@ -836,9 +841,9 @@ export function StringArtStudio({
                             "Оба лица должны попасть в кадр. Для пары попробуйте круг 25 см с высокой плотностью.",
                           )
                         : t(
-                            "წყვილისთვის სცადე 45 სმ და 400 ლურსმანი.",
-                            "Try 45 cm and 400 pins for two faces.",
-                            "Для пары попробуйте 45 см и 400 гвоздей.",
+                            "წყვილისთვის სცადე 45 სმ ჩარჩო და მაღალი დეტალიზაცია.",
+                            "For two faces, try a 45 cm frame with high detail.",
+                            "Для пары попробуйте рамку 45 см с высокой детализацией.",
                           ))}
                     {framing !== "searching" &&
                       img &&
@@ -904,6 +909,9 @@ export function StringArtStudio({
                     },
                     (v) => v.toFixed(2) + "×",
                   )}
+                  <details className="sa-adjust">
+                    <summary>{t("სიკაშკაშე, კონტრასტი და ფოკუსი", "Brightness, contrast and focus", "Яркость, контраст и фокус")}</summary>
+                    <div className="b-stack">
                   {slider(
                     t("სიკაშკაშე", "Brightness", "Яркость"),
                     adj.brightness,
@@ -960,6 +968,8 @@ export function StringArtStudio({
                     <RotateCcw size={14} />
                     {t("საწყისი პარამეტრები", "Reset adjustments", "Сбросить настройки")}
                   </button>
+                    </div>
+                  </details>
                 </>
               )}
               {img && (
@@ -1010,6 +1020,7 @@ export function StringArtStudio({
                   ))}
                 </div>
               </fieldset>
+              {admin ? (
               <fieldset>
                 <legend>
                   {print ? t("ქინძისთავები", "Pins", "Штифты") : t("ლურსმნები", "Pins", "Гвозди")}{" "}
@@ -1051,6 +1062,13 @@ export function StringArtStudio({
                       : t("ლურსმნები ჩარჩოსთან ერთად იბეჭდება.", "The pins are printed with the frame.", "Гвозди печатаются вместе с рамкой.")}
                 </small>
               </fieldset>
+              ) : detailLevels.length > 1 && slider(
+                t("დეტალიზაცია", "Detail level", "Детализация"),
+                Math.max(1, detailIndex + 1), 1, detailLevels.length, 1,
+                (v) => setPins(detailLevels[v - 1]),
+                (v) => v === 1 ? t("რბილი", "Soft", "Мягкая") : v === detailLevels.length
+                  ? t("მაქსიმალური", "Maximum", "Максимальная") : `${v}/${detailLevels.length}`,
+              )}
               {slider(
                 t("სიმკვრივე", "Density", "Плотность"),
                 density,
@@ -1058,11 +1076,11 @@ export function StringArtStudio({
                 5,
                 1,
                 setDensity,
-                (v) => `${v}/5 · ≈ ${budget(kind, v, size)} ${t("ხაზი", "lines", "линий")}`,
+                (v) => admin ? `${v}/5 · ≈ ${budget(kind, v, size)} ${t("ხაზი", "lines", "линий")}` : `${v}/5`,
               )}
               <>
                 <fieldset>
-                  <legend>{print ? t("ფილამენტის ფერი", "Filament colour", "Цвет филамента") : t("ძაფი", "Thread", "Нить")}</legend>
+                  <legend>{print ? t("ხაზების ფერი", "Line colour", "Цвет линий") : t("ძაფი", "Thread", "Нить")}</legend>
                   <div className="b-choice">
                     <button
                       type="button"
@@ -1085,9 +1103,9 @@ export function StringArtStudio({
                       <input type="checkbox" checked={adj.invert} onChange={(e) => setAdj((a) => ({ ...a, invert: e.target.checked }))} />
                       <span>
                         {t(
-                          "ნათელი სახე (ფოტოს ტონებით). ჩვეულებრივ თეთრი ძაფი ფოტოს მუქ უბნებს მიჰყვება. ამ არჩევანით ნათელ უბნებს გაჰყვება.",
-                          "Light face (the photo's own tones). By default white thread draws the same picture as black, like chalk on a board: hair and features read better that way.",
-                          "Светлое лицо (тона фото). Обычно белая нить рисует ту же картину, что и чёрная, как мел на доске: волосы и черты читаются лучше.",
+                          "გამოკვეთე ფოტოს ნათელი ადგილები თეთრი ხაზებით.",
+                          "Use white lines for the light areas of the photo.",
+                          "Выделить светлые участки фотографии белыми линиями.",
                         )}
                       </span>
                     </label>
@@ -1116,7 +1134,7 @@ export function StringArtStudio({
                   </fieldset>
                 )}
               </>
-              <div className="sa-facts">
+              {admin && <div className="sa-facts">
                 <div>
                   <strong>{running ? "…" : lines}</strong>
                   {t("ხაზი", "lines", "линий")}
@@ -1140,9 +1158,9 @@ export function StringArtStudio({
                       ? t("ნაწილად ბეჭდვა", "printed parts", "части рамки")
                       : t("ერთიანი ჩარჩო", "one-piece frame", "цельная рамка")}
                 </div>
-              </div>
+              </div>}
               <div className="b-line">
-                {print ? t("ბეჭდვადი String Art", "Printed String Art", "Печатный String Art") : "String Art"} · {size / 10}{" "}
+                {product} · {size / 10}{" "}
                 {t("სმ", "cm", "см")}{" "}
                 <strong>{price === null ? t("ფასი შეთანხმებით", "Price on request", "Цена по запросу") : price + " ₾"}</strong>
               </div>
@@ -1158,7 +1176,7 @@ export function StringArtStudio({
                   <ArrowLeft />
                 </button>
                 <button type="button" className="b-main" disabled={running || !current || lines < 50} onClick={() => steps(sample ? 0 : 2)}>
-                  {sample ? t("ატვირთე შენი ფოტო", "Use your own photo", "Загрузить своё фото") : names[2]}
+                  {running ? t("ესკიზი მზადდება…", "Preparing preview…", "Готовим эскиз…") : sample ? t("ატვირთე შენი ფოტო", "Use your own photo", "Загрузить своё фото") : t("შეკვეთაზე გადასვლა", "Continue to order", "Перейти к заказу")}
                   {running ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
                 </button>
               </div>
@@ -1175,10 +1193,10 @@ export function StringArtStudio({
             >
               <div className="sa-tip">
                 <strong>
-                  {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")} · {lines} {t("ხაზი", "lines", "линий")}
+                  {product} · {shapeName[shape]} · {size / 10} {t("სმ", "cm", "см")}
                 </strong>
                 <small>
-                  {print ? "PLA" : t("ძაფი", "Thread", "Нить")} · {white ? colorName.white : colorName.black}{" "}
+                  {print ? t("ხაზები", "Lines", "Линии") : t("ძაფი", "Thread", "Нить")} · {white ? colorName.white : colorName.black}{" "}
                   {!print && " · " + t("ჩარჩო", "Frame", "Рамка") + " · " + colorName[frameColor]}
                 </small>
               </div>
@@ -1214,10 +1232,14 @@ export function StringArtStudio({
                 <input name="address" defaultValue={draft.address} autoComplete="street-address" required maxLength={180} />
               </label>
               <label>
-                {t("კომენტარი", "Order notes", "Комментарий")}
+                {t("კომენტარი (სურვილისამებრ)", "Order notes (optional)", "Комментарий (необязательно)")}
                 <textarea name="notes" defaultValue={draft.notes} maxLength={500} />
               </label>
-              <div className="b-line">
+              {price !== null && <>
+                <div className="b-line">{product}<strong>{price} ₾</strong></div>
+                <div className="b-line">{t("მიწოდება", "Delivery", "Доставка")}<strong>{config.delivery[area]} ₾</strong></div>
+              </>}
+              <div className="b-line" aria-live="polite">
                 {t("ჯამი", "Total", "Итого")}
                 <strong>
                   {price === null

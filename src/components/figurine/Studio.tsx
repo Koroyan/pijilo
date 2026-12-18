@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Download, LockKeyhole, LoaderCircle, RotateCcw, Sparkles, ZoomIn, X } from "lucide-react";
-import { busy, filename, original, heights, type Project, type Settings, type Design, type Height } from "@/lib/figurine/shared";
+import { busy, filename, original, heights, type Project, type Settings, type Design, type Height, type Subject } from "@/lib/figurine/shared";
 import { DesignForm } from "./Design";
 import { Checkout } from "./Checkout";
 
@@ -14,7 +14,7 @@ async function request(action?: string, body?: FormData): Promise<Project | null
   if (!res.ok) throw Error(data.error ?? "network");
   return data.job;
 }
-export function FigurineStudio({ locale, settings }: { locale: Design["locale"]; settings: Settings }) {
+export function FigurineStudio({ locale, settings, subject = "person" }: { locale: Design["locale"]; settings: Settings; subject?: Subject }) {
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "ru" ? ru : en);
   const [job, setJob] = useState<Project | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -30,6 +30,10 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // One draft per browser: a person draft can show up on the pet page and the other way round.
+  const pet = job ? job.spec.subject === "pet" : subject === "pet";
+  const foreign = !!job && !job.reference && pet !== (subject === "pet");
+  const name = pet ? t("ცხოველის ფიგურა", "Pet figurine", "Фигурка питомца") : "PIJILO";
   const sheets = job?.sheets ?? [];
   const waiting = sheets.some(busy);
   const complete = sheets.filter((s) => s.state === "ready").length;
@@ -51,10 +55,12 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
   };
   const file = (name: string) => "/api/pijilo?id=" + job?.id + "&file=" + name;
   const preview = ready ? file(filename(cm)) : "";
-  const src = !job ? "/pijilo/four-views.webp" : reference || preview || file(original("front"));
+  const src = !job ? (pet ? "/maker/pet-steps.webp" : "/pijilo/four-views.webp") : reference || preview || file(original("front"));
   const shownAngle = job?.spec.angles.find((a) => src === file(original(a)));
   const badge = !job
-    ? t("AI ნიმუში", "AI example", "Пример ИИ")
+    ? pet
+      ? t("ფოტოდან ოთხ ხედამდე", "From photo to four views", "От фото к четырём видам")
+      : t("AI ნიმუში", "AI example", "Пример ИИ")
     : !reference && ready
       ? cm + " " + unit + " · " + t("ოთხი ხედი", "Four views", "Четыре вида")
       : label[shownAngle ?? "front"];
@@ -210,7 +216,8 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
         <a href={"/" + locale + "/custom-3d"}>
           <ArrowLeft size={15} /> Personalized 3D
         </a>
-        <span>/</span>PIJILO
+        <span>/</span>
+        {name}
       </nav>
       <div className="b-shell">
         <div className="b-stage" ref={stage}>
@@ -311,6 +318,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
               sizeLabel={sizeLabel}
               count={count}
               choose={setCount}
+              pet={subject === "pet"}
               alert={alert}
               submit={(body) => void submit("start", body)}
             />
@@ -320,7 +328,7 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
               <h1>{t("შეკვეთა მიღებულია", "Order received", "Заказ принят")}</h1>
               <div className="b-code">№ {job.reference}</div>
               <strong>
-                PIJILO · {cm} {unit} · {price(cm)}
+                {name} · {cm} {unit} · {price(cm)}
               </strong>
               <p>
                 {t(
@@ -352,13 +360,32 @@ export function FigurineStudio({ locale, settings }: { locale: Design["locale"];
               <div>
                 <h1>
                   {waiting
-                    ? t("ვქმნით შენს პიჭილოს", "Creating your PIJILO", "Создаём вашу PIJILO")
+                    ? pet
+                      ? t("ვქმნით ფიგურის ესკიზს", "Creating your pet preview", "Создаём эскиз фигурки")
+                      : t("ვქმნით შენს პიჭილოს", "Creating your PIJILO", "Создаём вашу PIJILO")
                     : job.manual
                       ? t("აირჩიე ზომა", "Choose a size", "Выберите размер")
                       : ready
-                        ? t("შენი პიჭილო", "Your PIJILO", "Ваша PIJILO")
+                        ? pet
+                          ? t("შენი ცხოველის ფიგურა", "Your pet figurine", "Фигурка вашего питомца")
+                          : t("შენი პიჭილო", "Your PIJILO", "Ваша PIJILO")
                         : t("ფიგურის ესკიზი", "Figure preview", "Эскиз фигурки")}
                 </h1>
+                {foreign && (
+                  <div className="b-note">
+                    {pet
+                      ? t(
+                          "ამ ბრაუზერში დაუსრულებელი ცხოველის ფიგურის მონახაზი გაქვს. ახალი პიჭილოს დასაწყებად ჯერ ის წაშალე.",
+                          "This browser has an unfinished pet figurine draft. Delete it to start a new PIJILO.",
+                          "В этом браузере есть незавершённый эскиз фигурки питомца. Удалите его, чтобы начать новую PIJILO.",
+                        )
+                      : t(
+                          "ამ ბრაუზერში დაუსრულებელი პიჭილოს მონახაზი გაქვს. ცხოველის ფიგურის დასაწყებად ჯერ ის წაშალე.",
+                          "This browser has an unfinished PIJILO draft. Delete it to start a pet figurine.",
+                          "В этом браузере есть незавершённый эскиз PIJILO. Удалите его, чтобы начать фигурку питомца.",
+                        )}
+                  </div>
+                )}
                 {waiting && (
                   <p role="status">
                     {sizeLabel} ·{" "}

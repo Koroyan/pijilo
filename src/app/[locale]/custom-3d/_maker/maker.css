@@ -1,0 +1,153 @@
+/* PIJILO Maker studios (ornament, keychain, cake topper, name puzzle, two names, voice). Builds on studio.css,
+   lithophane.css and print-lab.css. */
+.mk-scene {
+  background: radial-gradient(ellipse at 50% 36%, #fbf7ee 0%, #e9e2d2 58%, #d8cfbb 100%);
+  color: #fff9ed;
+}
+.mk-view {
+  position: absolute;
+  inset: 0;
+}
+.mk-scene .lt-loader {
+  color: var(--pine);
+}
+.mk-hint {
+  display: block;
+  margin-top: 12px;
+}
+.mk-studio .lt-tag svg,
+.mk-studio .lt-controls svg {
+  width: 13px;
+}
+.mk-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 8px;
+}
+.mk-swatches button {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #00000026;
+  box-shadow: inset 0 -3px 6px #0000001f;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.mk-swatches button:hover {
+  transform: scale(1.08);
+}
+.mk-swatches button[aria-checked="true"] {
+  outline: 2.5px solid var(--pine);
+  outline-offset: 2.5px;
+}
+.mk-swatches button:disabled {
+  opacity: 0.18;
+  cursor: not-allowed;
+  transform: none;
+}
+.mk-studio legend.b-label {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 8px;
+}
+.mk-studio legend.b-label small {
+  font-weight: 600;
+}
+.mk-note {
+  display: block;
+  margin-top: 8px;
+}
+.b-stack > label.mk-field > .b-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.b-stack > label.mk-field small {
+  font-variant-numeric: tabular-nums;
+}
+.mk-modes a,
+.mk-modes button {
+  border: 1px solid var(--edge);
+  background: #fffdfb;
+  font-size: 14px;
+  flex: 1 1 0;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  font-weight: 650;
+  color: inherit;
+  text-decoration: none;
+  padding: 6px 8px;
+  text-align: center;
+}
+.mk-modes a:hover {
+  border-color: var(--pine);
+}
+.mk-voice {
+  display: flex;
+  gap: 10px;
+}
+.mk-rec {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: #fffdfb;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  overflow: hidden;
+}
+.mk-rec:hover,
+.mk-rec:focus-within {
+  border-color: var(--pine);
+}
+.mk-rec input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.mk-rec[data-live] {
+  background: #fde9e4;
+  border-color: #c3272b;
+  color: #8f1b1e;
+}
+.mk-rec i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: 100%;
+  transform-origin: left;
+  background: #c3272b;
+  transition: transform 0.1s;
+}
+.mk-clip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.mk-clip audio {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+}
+.mk-clip button {
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: #fffdfb;
+  display: grid;
+  place-items: center;
+}

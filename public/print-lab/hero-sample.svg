@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 800" width="640" height="800">
+  <!-- PIJILO silhouette lamp sample: a person seen from behind, arms raised. -->
+  <g fill="#000" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="none" d="M168 262 C176 238 226 226 268 222 L372 222 C414 226 464 238 472 262 C478 300 470 352 460 420 C450 520 442 640 440 800 L200 800 C198 640 190 520 180 420 C170 352 162 300 168 262 Z"/>
+    <path stroke="none" d="M292 150 L348 150 L352 228 L288 228 Z"/>
+    <ellipse stroke="none" cx="320" cy="122" rx="45" ry="55"/>
+    <ellipse stroke="none" cx="276" cy="128" rx="9" ry="16"/>
+    <ellipse stroke="none" cx="364" cy="128" rx="9" ry="16"/>
+    <polyline fill="none" stroke-width="62" points="196,262 116,158"/>
+    <polyline fill="none" stroke-width="52" points="116,158 128,58"/>
+    <polyline fill="none" stroke-width="62" points="444,262 524,158"/>
+    <polyline fill="none" stroke-width="52" points="524,158 512,58"/>
+    <circle stroke="none" cx="130" cy="44" r="31"/>
+    <circle stroke="none" cx="510" cy="44" r="31"/>
+  </g>
+</svg>

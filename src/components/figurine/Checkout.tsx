@@ -23,10 +23,14 @@ export function Checkout({ t, settings, job, cm, locked, approved, submit, alert
       summary={
         <>
           <p>
-            PIJILO · {cm} {t("სმ", "cm", "см")} ·{" "}
-            {job.spec.count === 2
-              ? t("წყვილი ერთ სადგამზე", "Couple on one base", "Пара на одной подставке")
-              : t("ერთი ფიგურა", "One figure", "Одна фигурка")}
+            {job.spec.subject === "pet" ? t("ცხოველის ფიგურა", "Pet figurine", "Фигурка питомца") : "PIJILO"} · {cm} {t("სმ", "cm", "см")} ·{" "}
+            {job.spec.subject === "pet"
+              ? job.spec.count === 2
+                ? t("ორი ცხოველი ერთ სადგამზე", "Two pets on one base", "Два питомца на одной подставке")
+                : t("ერთი ცხოველი", "One pet", "Один питомец")
+              : job.spec.count === 2
+                ? t("წყვილი ერთ სადგამზე", "Couple on one base", "Пара на одной подставке")
+                : t("ერთი ფიგურა", "One figure", "Одна фигурка")}
           </p>
           {job.spec.comment && <p className="fig-comment">{job.spec.comment}</p>}
         </>

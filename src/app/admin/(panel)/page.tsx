@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowUpRight, Gift, Package, Plus, Receipt, ScanBarcode, ShoppingCart, TriangleAlert, TrendingUp, Truck, Wallet } from "lucide-react";
 import { CHANNEL_LABEL, fmtDay, gel, num, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, timeAgo } from "@/lib/admin/format";
 import { adminCatalog, purchaseList } from "@/lib/server/products";
-import { listRequests, requestCounts } from "@/lib/server/requests";
+import { categoryCounts, listRequests, requestCategory, requestCounts } from "@/lib/server/requests";
+import { CATEGORIES, CATEGORY } from "@/lib/order-categories";
 import { dailySeries, orderCounts, recentOrders, startOfDayIso, summary, topProducts } from "@/lib/server/sales";
 import { imageUsageToday } from "@/lib/server/image-model";
 import { getSettings } from "@/lib/server/settings";
@@ -23,6 +24,7 @@ export default async function Dashboard() {
   const recent = recentOrders(6);
   const counts = orderCounts();
   const reqCounts = requestCounts();
+  const perCategory = categoryCounts();
   const newRequests = listRequests({ status: "new", limit: 3 });
   const low = getSettings().lowStock;
   const toBuy = purchaseList();
@@ -79,8 +81,12 @@ export default async function Dashboard() {
                 <Gift className="size-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-bold text-ink">{reqCounts.new} ახალი ფიგურის მოთხოვნა</span>
-                <span className="block text-[12.5px] text-muted">დაუკავშირდი მომხმარებელს</span>
+                <span className="block text-[14px] font-bold text-ink">{reqCounts.new} ახალი პერსონალური შეკვეთა</span>
+                <span className="block truncate text-[12.5px] text-muted">
+                  {CATEGORIES.filter((c) => perCategory[c].new > 0)
+                    .map((c) => `${CATEGORY[c].emoji} ${CATEGORY[c].label} ${perCategory[c].new}`)
+                    .join(" · ")}
+                </span>
               </span>
               <ArrowUpRight className="size-4 text-muted" />
             </Link>
@@ -238,13 +244,17 @@ export default async function Dashboard() {
           </Card>
 
           {newRequests.length > 0 && (
-            <Card title="ახალი ფიგურის მოთხოვნები" pad={false}>
+            <Card title="ახალი პერსონალური შეკვეთები" pad={false}>
               <ul className="divide-y divide-line">
                 {newRequests.map((r) => (
                   <li key={r.id}>
                     <Link href={`/admin/requests/${encodeURIComponent(r.id)}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-canvas/60 sm:px-5">
-                      <Gift className="size-4 text-flame" />
-                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{r.name}</span>
+                      <span className="text-[17px]" title={CATEGORY[requestCategory(r)].label} aria-hidden>
+                        {CATEGORY[requestCategory(r)].emoji}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
+                        {r.name} <span className="font-normal text-muted">· {CATEGORY[requestCategory(r)].label}</span>
+                      </span>
                       <span className="text-[12px] text-muted">{timeAgo(r.created_at)}</span>
                     </Link>
                   </li>

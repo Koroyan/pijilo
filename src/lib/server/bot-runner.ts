@@ -14,6 +14,7 @@ import { site } from "@/config/site";
  */
 
 export const BOT_COMMANDS = [
+  { command: "orders", description: "ყველა შეკვეთა კატეგორიებით" },
   { command: "today", description: "დღეს: შემოსავალი, მოგება, გასაგზავნი" },
   { command: "month", description: "ეს თვე: შემოსავალი, მოგება, ტოპ პროდუქტები" },
   { command: "ship", description: "გასაგზავნი შეკვეთები" },

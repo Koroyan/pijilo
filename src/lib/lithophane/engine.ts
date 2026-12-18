@@ -29,6 +29,9 @@ export type Spec = {
 export const initial: Spec = { style: "arc", height: 120, aspect: "square", frame: 3, range: "classic" };
 export type Tone = { exposure: number; contrast: number; detail: number; auto: boolean };
 export const defaults: Tone = { exposure: 0, contrast: 4, detail: 35, auto: true };
+/** Characters a preset caption may use: letters, digits and common punctuation. Anything else is dropped as it is typed. */
+export const captionLetters = /[^\p{L}\p{N} .,!?'’‘"“”&+\-–—:;()/№#*♥·]/gu;
+export const cleanCaption = (s: string) => s.replace(captionLetters, "");
 export const lockedWidth = (shape?: Shape) => shape === "circle" || shape === "square" || shape === "heart" || shape === "diamond";
 export const limits = (style: Spec["style"]) => (style === "globe" ? [70, 190] : style === "flat" ? [28, 210] : [45, 200]);
 export const maxLight = (diameter: number) => Math.floor(0.6 * diameter);

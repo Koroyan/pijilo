@@ -2,16 +2,39 @@ import "server-only";
 import { market } from "@/config/market";
 import { lines as series } from "@/config/market-taxonomy";
 import { site } from "@/config/site";
-import { CHANNEL_LABEL, DELIVERY_LABEL, fmtDateTime, gel, num, ORDER_STATUS_LABEL, timeAgo } from "@/lib/admin/format";
+import { CHANNEL_LABEL, DELIVERY_LABEL, fmtDateTime, gel, num, ORDER_STATUS_LABEL, REQUEST_STATUS_LABEL, timeAgo } from "@/lib/admin/format";
 import { buildSearchIndex, parseQuery, score, searchFilter } from "@/lib/market/search";
-import { escapeHtml, ownerChat, telegram, type Keyboard } from "@/lib/telegram";
+import {
+  CATEGORIES,
+  CATEGORY,
+  isCategory,
+  requestButtons,
+  STATUS_CODE,
+  STATUS_ICON as REQUEST_ICON,
+  type Category,
+  type RequestStatusKey,
+} from "@/lib/order-categories";
+import { escapeHtml, ownerChat, sendOrderToTelegram, telegram, type Keyboard } from "@/lib/telegram";
 import { DAILY_HOUR } from "./bot-runner";
 import { getCatalog } from "./catalog";
 import { run } from "./db";
 import { demandScore, missedSearches, productInterest, salesByProduct, searchCount, tbilisiDay, topSearches } from "./insights";
 import { adminLink, orderButtons, orderLines } from "./notify";
 import { adminCatalog, findByBarcode, purchaseList, unitsSold, type AdminProduct } from "./products";
-import { requestCounts } from "./requests";
+import { adminRequestUrl, requestMessage } from "./request-text";
+import {
+  categoryCounts,
+  getRequest,
+  listRequests,
+  OPEN_STATUSES,
+  parseItems,
+  parsePhotos,
+  requestCategory,
+  requestCounts,
+  updateRequest,
+  type RequestRow,
+} from "./requests";
+import { readUpload } from "./uploads";
 import {
   byChannel,
   getOrder,
@@ -40,7 +63,13 @@ import { getNotify, getSettings } from "./settings";
  */
 
 type Chat = { id: number };
-type Message = { message_id: number; date: number; chat: Chat; text?: string };
+type Message = {
+  message_id: number;
+  date: number;
+  chat: Chat;
+  text?: string;
+  reply_markup?: { inline_keyboard?: { text: string; callback_data?: string; url?: string }[][] };
+};
 type Callback = { id: string; data?: string; message?: Message };
 export type TgUpdate = { update_id?: number; message?: Message; callback_query?: Callback };
 type Reply = { text: string; keyboard?: Keyboard };
@@ -52,12 +81,21 @@ const H4 = 4 * 3600_000; // Georgia is UTC+4 all year
 const MONTHS = ["იანვარი", "თებერვალი", "მარტი", "აპრილი", "მაისი", "ივნისი", "ივლისი", "აგვისტო", "სექტემბერი", "ოქტომბერი", "ნოემბერი", "დეკემბერი"];
 const MONTHS_OF = ["იანვრის", "თებერვლის", "მარტის", "აპრილის", "მაისის", "ივნისის", "ივლისის", "აგვისტოს", "სექტემბრის", "ოქტომბრის", "ნოემბრის", "დეკემბრის"];
 
-const BUTTON = { today: "📊 დღეს", month: "📅 ეს თვე", ship: "📦 გასაგზავნი", restock: "🧾 შესაკვეთი", demand: "🔥 მოთხოვნადი", help: "❓ დახმარება" } as const;
+const BUTTON = {
+  orders: "🗂 შეკვეთები",
+  today: "📊 დღეს",
+  month: "📅 ეს თვე",
+  ship: "📦 გასაგზავნი",
+  restock: "🧾 შესაკვეთი",
+  demand: "🔥 მოთხოვნადი",
+  help: "❓ დახმარება",
+} as const;
 type Command = keyof typeof BUTTON;
 
 /** The buttons under the typing field (they stay there). */
 const MENU = {
   keyboard: [
+    [{ text: BUTTON.orders }],
     [{ text: BUTTON.today }, { text: BUTTON.month }],
     [{ text: BUTTON.ship }, { text: BUTTON.restock }],
     [{ text: BUTTON.demand }, { text: BUTTON.help }],
@@ -67,9 +105,20 @@ const MENU = {
   input_field_placeholder: "კოდი, სახელი ან შეკვეთის №",
 };
 
-const SLASH: Record<string, Command> = { today: "today", month: "month", ship: "ship", restock: "restock", demand: "demand", help: "help", start: "help" };
+const SLASH: Record<string, Command> = {
+  orders: "orders",
+  requests: "orders",
+  today: "today",
+  month: "month",
+  ship: "ship",
+  restock: "restock",
+  demand: "demand",
+  help: "help",
+  start: "help",
+};
 /** Words typed (or the menu buttons, emoji stripped) → command. */
 const WORDS: [RegExp, Command][] = [
+  [/^(შეკვეთებ|ყველა შეკვეთა|orders$)/, "orders"],
   [/^დღე/, "today"],
   [/^(ეს )?თვე/, "month"],
   [/^გასაგზავნ/, "ship"],
@@ -153,7 +202,9 @@ function today(title = `📊 <b>დღეს</b> · ${dayTitle()}`): Reply {
   const s = summary(since);
   const before = summary(startOfDayIso(1), since);
   const toShip = orderCounts().paid ?? 0;
-  const requests = requestCounts().new ?? 0;
+  const perCategory = categoryCounts();
+  const fresh = CATEGORIES.filter((c) => perCategory[c].new);
+  const requests = fresh.reduce((n, c) => n + perCategory[c].new, 0);
   const buy = purchaseList();
   const views = [...productInterest(1).values()].reduce((n, v) => n + v.views, 0);
   const searches = searchCount(1);
@@ -167,7 +218,9 @@ function today(title = `📊 <b>დღეს</b> · ${dayTitle()}`): Reply {
       `🗓 გუშინ: ${gel(before.revenue)} · ${before.orders} გაყიდვა`,
       "",
       toShip ? `📦 გასაგზავნი: <b>${toShip}</b> შეკვეთა → /ship` : "📦 გასაგზავნი შეკვეთა არ არის ✓",
-      requests ? `🎁 ფიგურის ახალი მოთხოვნა: <b>${requests}</b>` : null,
+      requests
+        ? `🗂 ახალი პერსონალური შეკვეთა: <b>${requests}</b> — ${fresh.map((c) => `${CATEGORY[c].emoji} ${perCategory[c].new}`).join(" · ")} → /orders`
+        : null,
       buy.length ? `🧾 მომწოდებლისგან შესაკვეთი: ${buy.length} პროდუქტი · ${buy.reduce((n, l) => n + l.qty, 0)} ც. → /restock` : null,
       views || searches ? `👀 საიტზე დღეს: ${num(views)} ნახვა · ${num(searches)} ძიება` : null,
       testNote(),
@@ -245,6 +298,127 @@ function orderCard(id: string): Reply | null {
     ]),
     keyboard: orderButtons(o.id, o.status),
   };
+}
+
+// ── personalized orders (the requests table), by category ──
+
+const requestPrice = (r: RequestRow) => (r.has_quote ? (r.total ? `${gel(r.total)} +` : "შეთანხმებით") : gel(r.total));
+const requestsLink = (query: string) =>
+  site.url.startsWith("https://") ? `👉 <a href="${site.url}/admin/requests${query.replace(/&/g, "&amp;")}">ადმინში ნახვა</a>` : null;
+
+/** 🗂 Every category with its open / new / total count, and the market's orders to ship. */
+function orders(): Reply {
+  const counts = categoryCounts();
+  const used = CATEGORIES.filter((c) => counts[c].all);
+  const open = used.reduce((n, c) => n + counts[c].open, 0);
+  const fresh = used.reduce((n, c) => n + counts[c].new, 0);
+  const toShip = orderCounts().paid ?? 0;
+  return {
+    text: join([
+      `🗂 <b>შეკვეთები</b>${open ? ` · ღია <b>${open}</b>` : ""}${fresh ? ` · 🆕 ახალი <b>${fresh}</b>` : ""}`,
+      "",
+      used.length ? "<b>პერსონალური</b> (ღია · სულ)" : "პერსონალური შეკვეთა ჯერ არ არის.",
+      ...used.map((c) => {
+        const n = counts[c];
+        return `${CATEGORY[c].emoji} ${CATEGORY[c].label} — ${n.open ? `<b>${n.open}</b>` : "0"}${n.new ? ` (🆕 ${n.new})` : ""} · ${n.all}`;
+      }),
+      "",
+      `🛒 <b>Vallejo მარკეტი</b> — ${toShip ? `გასაგზავნი <b>${toShip}</b>` : "გასაგზავნი არაა ✓"}`,
+      "",
+      "აირჩიე კატეგორია ↓",
+      requestsLink(""),
+    ]),
+    keyboard: [
+      ...used.map((c) => [
+        { text: `${CATEGORY[c].emoji} ${CATEGORY[c].label}${counts[c].open ? ` · ${counts[c].open}` : ""}`, callback_data: `k:${c}` },
+      ]),
+      ...(open ? [[{ text: `📋 ყველა ღია · ${open}`, callback_data: "k:all" }]] : []),
+      [{ text: `📦 მარკეტი · გასაგზავნი${toShip ? ` ${toShip}` : ""}`, callback_data: "c:ship" }],
+    ],
+  };
+}
+
+/** One category's open orders (or its finished ones), newest first, each with a button to its card. */
+function categoryList(category: Category | "all", closed = false): Reply {
+  const rows = listRequests({ status: closed ? "closed" : "open", category, limit: 10 });
+  const counts = requestCounts(category);
+  const openCount = OPEN_STATUSES.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const closedCount = (counts.done ?? 0) + (counts.cancelled ?? 0);
+  const shown = closed ? closedCount : openCount;
+  const name = category === "all" ? "📋 <b>ყველა კატეგორია</b>" : `${CATEGORY[category].emoji} <b>${CATEGORY[category].label}</b>`;
+  const lines: Line[] = [`${name} · ${closed ? "დასრულებული" : "ღია"} ${shown}`, ""];
+  if (!rows.length) lines.push(closed ? "დასრულებული შეკვეთა ჯერ არ არის." : "ღია შეკვეთა არ არის ✓");
+  rows.forEach((r, i) => {
+    const item = parseItems(r).find((it) => it.title !== "მიწოდება");
+    const kind = category === "all" ? `${CATEGORY[requestCategory(r)].emoji} ` : "";
+    lines.push(
+      `${i + 1}. ${REQUEST_ICON[r.status as RequestStatusKey] ?? ""} <b>${escapeHtml(r.name || "—")}</b> · ${requestPrice(r)} · ${timeAgo(r.created_at)}`,
+      `     ${kind}<code>${escapeHtml(r.id)}</code>${item ? ` · ${escapeHtml(short(`${item.title} · ${item.variant}`, 44))}` : ""}`,
+    );
+  });
+  if (shown > rows.length) lines.push(`… და კიდევ ${shown - rows.length} — ყველა ადმინშია`);
+  if (rows.length) lines.push("", "გასახსნელად დააჭირე შეკვეთას ↓");
+  lines.push(requestsLink(`?status=${closed ? "all" : "open"}&category=${category}`));
+  const other = closed ? openCount : closedCount;
+  return {
+    text: join(lines),
+    keyboard: [
+      ...rows.map((r, i) => [
+        {
+          text: `${i + 1} · ${REQUEST_ICON[r.status as RequestStatusKey] ?? ""} ${short(r.name || r.id, 20)} · ${requestPrice(r)}`,
+          callback_data: `r:${r.id}`,
+        },
+      ]),
+      [
+        ...(other ? [{ text: closed ? `🟢 ღია · ${other}` : `🗄 დასრულებული · ${other}`, callback_data: closed ? `k:${category}` : `k:${category}:x` }] : []),
+        { text: "⬅️ კატეგორიები", callback_data: "k:home" },
+      ],
+    ],
+  };
+}
+
+/** The buttons under a card the bot sent: status moves, the admin page, the photos and a refresh. */
+function cardKeyboard(r: RequestRow): Keyboard {
+  const photos = parsePhotos(r).length;
+  return [
+    ...requestButtons(r.id, r.status, adminRequestUrl(r.id)),
+    [...(photos ? [{ text: `📷 ფოტოები · ${photos}`, callback_data: `p:${r.id}` }] : []), { text: "🔄 განახლება", callback_data: `r:${r.id}:e` }],
+  ];
+}
+
+/** The buttons under a new-order notification after a status move: the status now (opens the card), then the next moves. */
+function noticeKeyboard(r: RequestRow): Keyboard {
+  const status = r.status as RequestStatusKey;
+  return [
+    ...(status !== "new" ? [[{ text: `${REQUEST_ICON[status] ?? ""} ${REQUEST_STATUS_LABEL[status] ?? status} · ბარათი`, callback_data: `r:${r.id}` }]] : []),
+    ...requestButtons(r.id, r.status, adminRequestUrl(r.id)),
+  ];
+}
+
+function requestCard(id: string): Reply | null {
+  const r = getRequest(id);
+  if (!r) return null;
+  return { text: requestMessage(r, "card").text, keyboard: cardKeyboard(r) };
+}
+
+/** The customer's photos of an order, as one album (at most 10). */
+async function requestPhotos(id: string) {
+  const r = getRequest(id);
+  if (!r) return "შეკვეთა ვერ მოიძებნა";
+  const files = (
+    await Promise.all(
+      parsePhotos(r)
+        .slice(0, 10)
+        .map(async (path) => {
+          const f = await readUpload(path);
+          return f ? new File([new Uint8Array(f.data)], path.split("/").at(-1)!, { type: f.type }) : null;
+        }),
+    )
+  ).filter((f): f is File => f !== null);
+  if (!files.length) return "ფოტო ვერ მოიძებნა";
+  const c = CATEGORY[requestCategory(r)];
+  await sendOrderToTelegram(`${c.emoji} ${c.label} · № <code>${escapeHtml(r.id)}</code>\n#${c.tag} #შეკვეთა`, files);
+  return undefined;
 }
 
 function restock(): Reply {
@@ -353,6 +527,7 @@ function help(): Reply {
     text: join([
       "👋 <b>PIJILO ბოტი</b> — მოკლე პასუხები შენი მაღაზიიდან.",
       "",
+      `${BUTTON.orders} · /orders — ყველა შეკვეთა კატეგორიებით: ფიგურები, ლითოფანი, String Art, პორტრეტები…`,
       `${BUTTON.today} · /today — შემოსავალი, მოგება, რა გასაგზავნი`,
       `${BUTTON.month} · /month — თვე, წინა თვესთან შედარება, ტოპ პროდუქტები`,
       `${BUTTON.ship} · /ship — გადახდილი შეკვეთები, ღილაკით „✅ გაგზავნილია“`,
@@ -360,14 +535,16 @@ function help(): Reply {
       `${BUTTON.demand} · /demand — რას ათვალიერებენ და ეძებენ საიტზე`,
       "",
       "🔎 დაწერე კოდი (<code>70.950</code>), შტრიხკოდი ან სახელი — გეტყვი ფასს და მარაგს.",
-      "🧾 დაწერე შეკვეთის № (<code>PJ-…</code>) — გაჩვენებ შეკვეთას.",
+      "🧾 დაწერე შეკვეთის № (<code>LT-…</code>, <code>PJ-…</code>) — გაჩვენებ შეკვეთას.",
+      "🏷 ყოველ შეკვეთას აქვს ჰეშთეგი (#ლითოფანი, #ბიუსტი…): დააჭირე და Telegram აჩვენებს ამ კატეგორიის ყველა შეკვეთას; #შეკვეთა — ყველას.",
+      "🔘 ღილაკები შეკვეთის ქვეშ: 📞 დავუკავშირდი → 🛠 მზადდება → ✅ დასრულდა (ადმინშიც იცვლება).",
       live && n.daily ? `🌙 ყოველ საღამოს ${DAILY_HOUR}:00-ზე — დღის შეჯამება.` : null,
       live && n.monthly ? "🗓 ყოველი თვის 1-ში — წინა თვის შეჯამება." : null,
     ]),
   };
 }
 
-const COMMANDS: Record<Command, () => Reply> = { today: () => today(), month, ship, restock, demand, help };
+const COMMANDS: Record<Command, () => Reply> = { orders, today: () => today(), month, ship, restock, demand, help };
 
 function answer(input: string): Reply {
   const text = input.trim();
@@ -378,6 +555,9 @@ function answer(input: string): Reply {
   if (word) return COMMANDS[word[1]]();
   const id = text.replace(/^№\s*/, "").toUpperCase();
   if (/^(PJ|ST)-[A-Z0-9]{4,16}-[A-Z0-9]{2,6}$/.test(id)) return orderCard(id) ?? { text: `შეკვეთა <code>${escapeHtml(id)}</code> ვერ ვიპოვე.` };
+  // A personalized order: PL-1A2B3C4D5E6F, RQ-MJ4K2P1Q-AB12 …
+  if (/^(RQ|PJ|POP|3D|SA|LT|PL|MK|CM)-[0-9A-Z-]{6,24}$/.test(id))
+    return requestCard(id) ?? { text: `შეკვეთა <code>${escapeHtml(id)}</code> ვერ ვიპოვე.` };
   return lookup(text);
 }
 
@@ -399,6 +579,25 @@ async function send(chatId: number | string, r: Reply) {
     // A reply without its own buttons brings back the menu under the typing field.
     reply_markup: r.keyboard?.length ? { inline_keyboard: r.keyboard } : MENU,
   });
+}
+
+/** Replaces a message the bot sent (lists step back and forth in place); sends a new one if that is not possible. */
+async function show(chatId: number, message: Message | undefined, r: Reply) {
+  if (message)
+    try {
+      await telegram("editMessageText", {
+        chat_id: chatId,
+        message_id: message.message_id,
+        text: fit(r.text),
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        reply_markup: { inline_keyboard: r.keyboard ?? [] },
+      });
+      return;
+    } catch (error) {
+      if (/not modified/i.test((error as Error).message)) return;
+    }
+  await send(chatId, r);
 }
 
 const isOwner = (chat?: Chat) => !!chat && String(chat.id) === ownerChat();
@@ -458,6 +657,49 @@ async function onButton(cb: Callback) {
       const card = orderCard(id);
       if (card) await send(chat.id, card);
       else toast = "შეკვეთა ვერ მოიძებნა";
+    } else if (kind === "c" && Object.hasOwn(COMMANDS, id)) {
+      await send(chat.id, COMMANDS[id as Command]());
+    } else if (kind === "k") {
+      // 🗂 lists: "k:home", "k:<category>", "k:<category>:x" (finished ones); they replace the list in place.
+      const [category, closed] = id.split(":");
+      if (category === "home") await show(chat.id, cb.message, orders());
+      else if (category === "all" || isCategory(category)) await show(chat.id, cb.message, categoryList(category, closed === "x"));
+    } else if (kind === "r") {
+      // "r:<reference>" sends the order's card; "r:<reference>:e" refreshes the card it was tapped under.
+      const [ref, refresh] = id.split(":");
+      const card = requestCard(ref);
+      if (!card) toast = "შეკვეთა ვერ მოიძებნა";
+      else if (refresh === "e") {
+        await show(chat.id, cb.message, card);
+        toast = "🔄 განახლდა";
+      } else await send(chat.id, card);
+    } else if (kind === "p") {
+      toast = (await requestPhotos(id)) ?? "📷 ფოტოები ქვემოთაა";
+    } else if (kind === "q") {
+      // A status button under a personalized order: "q:<code>:<reference>".
+      const [code, ref] = id.split(":");
+      const to = STATUS_CODE[code];
+      const before = getRequest(ref);
+      if (!before || !to) toast = "შეკვეთა ვერ მოიძებნა";
+      else if (before.status === to) toast = `სტატუსი უკვე: ${REQUEST_STATUS_LABEL[to]}`;
+      else if (!requestButtons(ref, before.status).flat().some((b) => "callback_data" in b && b.callback_data === data))
+        // An old message: the order moved on meanwhile (maybe in the admin panel). Show its buttons as they are now.
+        toast = `სტატუსი უკვე შეიცვალა: ${REQUEST_STATUS_LABEL[before.status] ?? before.status}`;
+      else {
+        updateRequest(ref, { status: to });
+        toast = `${REQUEST_ICON[to]} მოინიშნა: ${REQUEST_STATUS_LABEL[to]}`;
+      }
+      const now = getRequest(ref);
+      if (now && cb.message) {
+        const isCard = cb.message.reply_markup?.inline_keyboard?.some((row) => row.some((b) => b.callback_data === `r:${ref}:e`));
+        if (isCard) await show(chat.id, cb.message, requestCard(ref)!);
+        else
+          await telegram("editMessageReplyMarkup", {
+            chat_id: chat.id,
+            message_id: cb.message.message_id,
+            reply_markup: { inline_keyboard: noticeKeyboard(now) },
+          }).catch(() => {}); // "message is not modified" when nothing changed
+      }
     } else if (Object.hasOwn(MOVES, kind)) {
       toast = move(kind, id);
       // The buttons under that message follow the order's status (also when it was changed in the admin panel).

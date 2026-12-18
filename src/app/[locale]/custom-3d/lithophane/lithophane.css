@@ -668,3 +668,65 @@
   font-size: 12px;
   min-height: 40px;
 }
+
+/* Caption: text, face and position, cut into the relief under the photo. */
+.lt-caption {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+.lt-caption label {
+  display: grid;
+  gap: 7px;
+}
+.lt-caption label > span {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 650;
+}
+.lt-caption small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lt-caption input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 0 14px;
+  background: #fffdfb;
+  font: inherit;
+  font-size: 16px;
+}
+.lt-caption input:focus {
+  outline: 3px solid #477b73;
+  outline-offset: 2px;
+}
+.lt-caption .b-choice {
+  gap: 6px;
+}
+.lt-caption .b-choice button {
+  min-height: 46px;
+  font-size: 13px;
+  gap: 7px;
+}
+.lt-caption-fonts b {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+}
+/* White light: a neutral LED behind the print. */
+.lt-scene[data-lit="true"][data-tint="white"] {
+  background: radial-gradient(ellipse at 50% 88%, #8d9a98 0%, #44514d 29%, #233831 63%, #102623 100%);
+}
+.lt-studio .lt-scene[data-style="globe"][data-lit="true"][data-tint="white"] {
+  background: radial-gradient(ellipse at 50% 49%, #e9efee 1%, #8c9a96 27%, #394842 52%, #172f2c 82%);
+}
+.lt-scene[data-tint="white"]:before {
+  background: radial-gradient(ellipse at 50% 58%, #f4fbff70 0%, #e8f2f53a 30%, transparent 68%);
+}
+.lt-light button[data-tint="white"][aria-pressed="true"] svg {
+  color: #6f8790;
+  fill: #f2f8fb;
+}

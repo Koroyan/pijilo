@@ -43,7 +43,7 @@ export async function saveImage(file: File, folder: "products" | `requests/${str
   return `${folder}/${name}`;
 }
 
-const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", heic: "image/heic", heif: "image/heif" };
+const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", heic: "image/heic", heif: "image/heif", wav: "audio/wav" };
 
 /** Reads an uploaded file safely (no path tricks). Returns null if missing. */
 export async function readUpload(rel: string): Promise<{ data: Buffer; type: string } | null> {

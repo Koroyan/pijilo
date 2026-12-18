@@ -121,7 +121,9 @@ function geometry({ g, field }: Panel) {
   geo.computeVertexNormals();
   return geo;
 }
-function texture({ g, field }: Panel, lit: boolean) {
+/** The colour of the light behind the print: a warm bulb or a neutral white LED. */
+export type Tint = "warm" | "white";
+function texture({ g, field }: Panel, lit: boolean, tint: Tint = "warm") {
   const result = document.createElement("canvas");
   const j = g.base && joint(g);
   const w = (result.width = j ? 1104 : (g.nx + 1) * g.images);
@@ -143,9 +145,10 @@ function texture({ g, field }: Panel, lit: boolean) {
           : 1 - 0.36 * ((x / g.nx - 0.5) ** 2 + (y - 0.5) ** 2);
       const v = Math.min(1, brightness(t) ** 0.85 * glow * (j ? 1.22 : 1.13)) * grain;
       const relief = 235 - t * 18;
-      image.data[i * 4] = lit ? 26 + 229 * v : relief;
-      image.data[i * 4 + 1] = lit ? 12 + 225 * v ** 1.13 : relief * 0.974;
-      image.data[i * 4 + 2] = lit ? 6 + 190 * v ** 1.38 : relief * 0.913;
+      const white = tint === "white";
+      image.data[i * 4] = lit ? (white ? 18 + 234 * v ** 1.02 : 26 + 229 * v) : relief;
+      image.data[i * 4 + 1] = lit ? (white ? 17 + 233 * v ** 1.04 : 12 + 225 * v ** 1.13) : relief * 0.974;
+      image.data[i * 4 + 2] = lit ? (white ? 16 + 230 * v ** 1.09 : 6 + 190 * v ** 1.38) : relief * 0.913;
       image.data[i * 4 + 3] = 255;
     }
   ctx.putImageData(image, 0, 0);
@@ -174,18 +177,22 @@ function setup(el: HTMLDivElement) {
   scene.add(model);
   el.replaceChildren(renderer.domElement);
   let last: Panel | undefined;
+  let shade: Tint | undefined;
   return {
-    draw(panel: Panel, lit: boolean, angle: number, zoom: number) {
+    draw(panel: Panel, lit: boolean, angle: number, zoom: number, tint: Tint) {
       const { g } = panel;
-      if (panel !== last) {
-        mesh.geometry.dispose();
+      if (panel !== last || tint !== shade) {
         light.map?.dispose();
-        const map = new THREE.CanvasTexture(texture(panel, true));
+        const map = new THREE.CanvasTexture(texture(panel, true, tint));
         map.colorSpace = THREE.SRGBColorSpace;
         map.wrapS = THREE.RepeatWrapping;
         map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         light.map = map;
         light.needsUpdate = true;
+        shade = tint;
+      }
+      if (panel !== last) {
+        mesh.geometry.dispose();
         mesh.geometry = geometry(panel);
         stand.visible = neck.visible = !!g.base;
         if (g.base) {
@@ -215,7 +222,8 @@ function setup(el: HTMLDivElement) {
         last = panel;
       }
       mesh.material = lit ? [light, sides] : [ivory, ivory];
-      collar.emissive.setHex(lit ? 0x6e390e : 0);
+      sides.color.setHex(tint === "white" ? 0xdcd9cf : 0xe9b374);
+      collar.emissive.setHex(lit ? (tint === "white" ? 0x4a4a46 : 0x6e390e) : 0);
       model.rotation.y = (angle * Math.PI) / 180;
       const extent =
         (g.base
@@ -258,9 +266,11 @@ export default function Viewer({
   turn,
   label,
   fallback,
+  tint = "warm",
 }: {
   panel: Panel;
   lit: boolean;
+  tint?: Tint;
   angle: number;
   zoom: number;
   turn: (angle: number) => void;
@@ -303,12 +313,12 @@ export default function Viewer({
       el.dataset.render = "2d";
     } else {
       try {
-        instance.current?.draw(panel, lit, angle, zoom);
+        instance.current?.draw(panel, lit, angle, zoom, tint);
       } catch {
         setFlat(true);
       }
     }
-  }, [panel, lit, angle, zoom, flat]);
+  }, [panel, lit, angle, zoom, flat, tint]);
   return (
     <>
       <div

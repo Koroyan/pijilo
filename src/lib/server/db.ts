@@ -238,6 +238,33 @@ const MIGRATIONS: string[] = [
     submission TEXT NOT NULL UNIQUE, spec TEXT NOT NULL, map_hash TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE IF NOT EXISTS print_lab_orders(
+    reference TEXT PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    submission TEXT NOT NULL UNIQUE, spec TEXT NOT NULL, field_hash TEXT NOT NULL
+  );
+  `,
+  // PIJILO Maker orders (MK-): the design spec; the print files are rebuilt from it. A voice plaque's QR opens its
+  // memory page /m/<token>, which plays the recording kept with the order.
+  `
+  CREATE TABLE IF NOT EXISTS maker_orders(
+    reference TEXT PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    submission TEXT NOT NULL UNIQUE, product TEXT NOT NULL, spec TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS memories(
+    token TEXT PRIMARY KEY,
+    reference TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    title TEXT NOT NULL DEFAULT '', subtitle TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS memories_reference ON memories(reference);
+  `,
+  // 3D city map orders (CM-): the design spec and the hash of the map plan kept beside the order's files.
+  `
+  CREATE TABLE IF NOT EXISTS city_map_orders(
+    reference TEXT PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    submission TEXT NOT NULL UNIQUE, spec TEXT NOT NULL, plan_hash TEXT NOT NULL
+  );
+  `,
 ];
 
 function migrate(d: DatabaseSync) {

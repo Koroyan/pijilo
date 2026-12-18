@@ -3,10 +3,9 @@ import { one, run, tx } from "./db";
 import { readUpload } from "./uploads";
 import { escapeHtml, ownerChat, sendOrderToTelegram, telegramConfigured } from "../telegram";
 import type { StringOrder } from "../string-art/notify";
-import { site } from "@/config/site";
 
 type Payload =
-  | { kind: "pop" | "pijilo" | "lithophane" }
+  | { kind: "pop" | "pijilo" | "lithophane" | "printlab" | "maker" | "citymap" }
   | { kind: "regular"; text: string }
   | { kind: "bust"; area: "regions" | "tbilisi"; notes: string }
   | Omit<StringOrder, "reference" | "name" | "phone" | "address">;
@@ -20,6 +19,7 @@ type Job = {
   state: "pending" | "sending" | "sent" | "failed" | "unconfigured";
 };
 type Contact = { name: string; phone: string; address: string; photos: string; notes: string; items: string; total: number | null };
+type RequestRow = import("./requests").RequestRow;
 export type SendPart = (key: string, work: () => Promise<unknown>) => Promise<boolean>;
 export function enqueueTelegram(reference: string, payload: Payload) {
   run(
@@ -61,35 +61,19 @@ async function deliver(job: Job, part: SendPart) {
     const { notifyStringArt } = await import("../string-art/notify");
     await notifyStringArt({ ...p, ...contact }, part);
   } else {
-    const [item, shipping] = JSON.parse(c.items);
+    // Every other studio (and the catalogue's figurine form): one format with category, #hashtags and status buttons.
+    const [{ requestMessage }, { requestCategory }, { CATEGORY }] = await Promise.all([
+      import("./request-text"),
+      import("./requests"),
+      import("../order-categories"),
+    ]);
+    const row = one<RequestRow>("SELECT * FROM requests WHERE id=?", reference)!;
     const photos: string[] = JSON.parse(c.photos);
-    const body =
-      p.kind === "regular"
-        ? p.text
-        : [
-            "🎁 <b>" + escapeHtml(item.title) + "</b> · " + escapeHtml(item.variant),
-            "მიწოდება: " + (shipping.variant === "regions" ? "რეგიონები" : "თბილისი") + " · " + shipping.lineTotal + " ₾",
-            c.total === null ? "ფასი შეთანხმებით" : "ჯამი: " + c.total + " ₾",
-            "",
-            escapeHtml(c.name) + " · " + escapeHtml(c.phone),
-            escapeHtml(c.address),
-            "",
-            escapeHtml(c.notes),
-          ].join("\n");
-    const ref = "№ <code>" + escapeHtml(reference) + "</code>";
-    const link = site.url.startsWith("https://")
-      ? '👉 <a href="' + site.url + "/admin/requests/" + encodeURIComponent(reference) + '">ადმინში გახსნა</a>'
-      : "";
-    const text = [ref, body, link].filter(Boolean).join("\n");
-    // Telegram counts characters after entity parsing. Keep valid HTML intact on unusually long requests.
-    await part("details", () =>
-      sendOrderToTelegram(
-        text.length < 4080
-          ? text
-          : [ref, escapeHtml([item.title, c.name, c.phone, c.address, c.notes].join("\n").slice(0, 2600)), link].join("\n"),
-        [],
-      ),
-    );
+    const message = requestMessage(row, "new");
+    await part("details", () => sendOrderToTelegram(message.text, [], message.keyboard));
+    const category = CATEGORY[requestCategory(row)];
+    // The album's caption repeats the category and №, so the photos can be found by the same #hashtag.
+    const ref = `${category.emoji} ${category.label} · № <code>${escapeHtml(reference)}</code>\n#${category.tag} #შეკვეთა`;
     if (photos.length)
       await part("photos", async () => {
         const files = await Promise.all(

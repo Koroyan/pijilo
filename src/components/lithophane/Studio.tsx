@@ -20,9 +20,10 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Locale } from "@/i18n/config";
-import { defaults, layout, ranges, aspects, priceFor, readSpec, lockedWidth, type Spec } from "@/lib/lithophane/engine";
+import { defaults, layout, ranges, aspects, priceFor, readSpec, lockedWidth, cleanCaption, type Spec } from "@/lib/lithophane/engine";
 import { PersonalizedCheckout } from "../PersonalizedCheckout";
-import { loadPhoto, processPhoto, centre, type Photo } from "./photo";
+import { loadPhoto, processPhoto, centre, captionFonts, captionFamily, captionPlaces, loadCaptionFont, type Photo, type CaptionFont, type Caption } from "./photo";
+import type { Tint } from "./Viewer";
 import { Options, styleSpec, cutName } from "./Options";
 import { joint } from "@/lib/lithophane/solids";
 import { Range } from "./Controls";
@@ -30,11 +31,24 @@ import { Range } from "./Controls";
 const Viewer = dynamic(() => import("./Viewer"), { ssr: false, loading: () => <LoaderCircle className="lt-loader" /> });
 type Slot = { photo?: Photo; pose: typeof centre; tone: typeof defaults };
 const empty: Slot = { pose: centre, tone: defaults };
-const initial = styleSpec("globe", 120);
+const globeStart = styleSpec("globe", 120);
 type Config = { prices: Record<string, number | null>; open: boolean; delivery: { regions: number; tbilisi: number } };
-export function LithophaneStudio({ locale, settings }: { locale: Locale; settings: Config }) {
+/** Studio preset: a flat photo ornament with a hanging hole. */
+export type Preset = "ornament";
+const presetStart: Record<Preset, Spec> = {
+  ornament: { style: "flat", height: 70, aspect: "square", frame: 3, range: "classic", shape: "circle", width: 70, hole: 4, edge: 3, hanger: "center" },
+};
+export function LithophaneStudio({ locale, settings, preset, nameLink }: { locale: Locale; settings: Config; preset?: Preset; nameLink?: string }) {
   const t = (ka: string, en: string, ru: string) => (locale === "ka" ? ka : locale === "ru" ? ru : en);
+  const initial = (preset && readSpec(presetStart[preset])) || globeStart;
   const [spec, setSpec] = useState<Spec>(initial);
+  const [caption, setCaption] = useState("");
+  const captionText = caption.replace(/\s+/g, " ").trim();
+  const [captionFont, setCaptionFont] = useState<CaptionFont>("sans");
+  const [captionPlace, setCaptionPlace] = useState<Caption["place"]>("bottom");
+  // Bumped when a caption face finishes loading, so the relief is drawn again with it.
+  const [fonts, setFonts] = useState(0);
+  const [tint, setTint] = useState<Tint>("warm");
   const [sample, setSample] = useState<Photo>();
   const [slots, setSlots] = useState<Slot[]>([]);
   const [current, choose] = useState(0);
@@ -150,14 +164,33 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
       serial.current++;
     };
   }, []);
-  const input = useMemo(() => ({ slots, sample, spec, active }), [slots, sample, spec, active]);
+  const places = captionPlaces(g);
+  const place = places.includes(captionPlace) ? captionPlace : "bottom";
+  const label = useMemo<Caption | undefined>(
+    () => (captionText ? { text: captionText, font: captionFont, place } : undefined),
+    [captionText, captionFont, place],
+  );
+  useEffect(() => {
+    if (!captionText) return;
+    let live = true;
+    void loadCaptionFont(captionFont, captionText)
+      .then(() => {
+        if (live) setFonts((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [captionFont, captionText]);
+  const input = useMemo(() => ({ slots, sample, spec, active, label, fonts }), [slots, sample, spec, active, label, fonts]);
   const deferred = useDeferredValue(input);
   const panel = useMemo(() => {
-    const { slots, sample, spec, active } = deferred;
+    const { slots, sample, spec, active, label, fonts } = deferred;
     const g = layout(spec);
     const sources = Array.from({ length: g.images }, (_, i) => slots[i] ?? empty);
     if (!sample && sources.some((s) => !s.photo)) return null;
-    const parts = sources.map((s) => processPhoto((s.photo ?? sample)!, spec, s.pose, s.tone));
+    // A lamp with several photos carries the caption on the first one.
+    const parts = sources.map((s, i) => processPhoto((s.photo ?? sample)!, spec, s.pose, s.tone, i ? undefined : label, fonts));
     const focus = parts[active];
     if (g.images === 1) return focus;
     const map = new Uint8Array(g.cols * g.rows * g.images);
@@ -180,7 +213,10 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
   };
   const mm = t("მმ", "mm", "мм");
   const price = priceFor(settings.prices, spec);
-  const product = t("ლითოფანი", "Lithophane", "Литофания");
+  const product =
+    preset === "ornament"
+      ? t("საახალწლო სათამაშო ფოტოთი", "Photo Christmas ornament", "Ёлочная игрушка с фото")
+      : t("ლითოფანი", "Lithophane", "Литофания");
   const size = (g.base ? "Ø " + g.height : (g.copies > 1 ? "Ø " : "") + Number(g.span.toFixed(1)) + " × " + spec.height) + " " + mm;
   const quote = price === null ? t("შეთანხმებით", "On request", "По запросу") : price + " ₾";
   const material = g.base
@@ -233,6 +269,12 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
       data.set("locale", locale);
       data.set("spec", JSON.stringify(spec));
       data.set("price", String(price ?? "quote"));
+      if (preset) data.set("preset", preset);
+      if (captionText) {
+        data.set("caption", captionText);
+        data.set("caption_font", captionFont);
+        data.set("caption_place", place);
+      }
       const res = await fetch("/api/lithophane", { method: "POST", body: data, headers: { "x-pijilo": "lithophane" } });
       const result = await res.json();
       if (!res.ok || !result.reference) throw Error(result.error ?? "save");
@@ -303,7 +345,7 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
       </nav>
       <div className="b-shell">
         <div className="b-stage" ref={stage}>
-          <div className="b-picture lt-scene" data-lit={lit} data-style={spec.style}>
+          <div className="b-picture lt-scene" data-lit={lit} data-tint={tint} data-style={spec.style}>
             {panel ? (
               <Viewer
                 panel={panel}
@@ -311,6 +353,7 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                 angle={rotation}
                 zoom={zoomed ? 1.6 : 1}
                 turn={turn}
+                tint={tint}
                 label={product + " · " + names[spec.style]}
                 fallback={t("ბრტყელი ესკიზი", "Flat preview", "Плоский эскиз")}
               />
@@ -347,13 +390,32 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
             </div>
           </div>
           <div className="lt-light">
-            <button type="button" aria-pressed={lit} onClick={() => setLit(true)}>
+            <button
+              type="button"
+              aria-pressed={lit && tint === "warm"}
+              onClick={() => {
+                setLit(true);
+                setTint("warm");
+              }}
+            >
               <Lightbulb />
-              {t("განათებით", "Light on", "Со светом")}
+              {t("თბილი შუქი", "Warm light", "Тёплый свет")}
+            </button>
+            <button
+              type="button"
+              data-tint="white"
+              aria-pressed={lit && tint === "white"}
+              onClick={() => {
+                setLit(true);
+                setTint("white");
+              }}
+            >
+              <Lightbulb />
+              {t("თეთრი შუქი", "White light", "Белый свет")}
             </button>
             <button type="button" aria-pressed={!lit} onClick={() => setLit(false)}>
               <LightbulbOff />
-              {t("განათების გარეშე", "Light off", "Без света")}
+              {t("გამორთული", "Light off", "Без света")}
             </button>
           </div>
           <small className="lt-hint">
@@ -386,6 +448,7 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                   setOrder(false);
                   designs.current = {};
                   setSpec(initial);
+                  setCaption("");
                   setSlots([]);
                   choose(0);
                   turn(0);
@@ -424,14 +487,28 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
               <div>
                 <h1>{product}</h1>
                 <p>
-                  {t(
-                    "ატვირთე ფოტო და ნახე, როგორ გამოჩნდება ის სინათლეზე. ნათელ ადგილებში ფენა თხელია, მუქ ადგილებში კი სქელი.",
-                    "Create a portrait revealed by light. Bright areas print thinner, dark areas thicker.",
-                    "Загрузите фото и посмотрите его на просвет. Светлые участки печатаются тоньше, тёмные — толще.",
-                  )}
+                  {preset === "ornament"
+                    ? t(
+                        "ფოტო, რომელიც ნაძვის ხის შუქზე ან ფანჯარასთან გამოჩნდება. თეთრი PLA, ხვრელი ლენტისთვის და წარწერა, თუ გინდა.",
+                        "A photo that appears against the tree lights or a window. White PLA, a hole for the ribbon and an optional caption.",
+                        "Фото, которое проявляется на свету ёлки или окна. Белый PLA, отверстие для ленты и подпись по желанию.",
+                      )
+                    : t(
+                        "ატვირთე ფოტო და ნახე, როგორ გამოჩნდება ის სინათლეზე. ნათელ ადგილებში ფენა თხელია, მუქ ადგილებში კი სქელი.",
+                        "Create a portrait revealed by light. Bright areas print thinner, dark areas thicker.",
+                        "Загрузите фото и посмотрите его на просвет. Светлые участки печатаются тоньше, тёмные — толще.",
+                      )}
                 </p>
               </div>
-              <Options spec={spec} change={change} names={names} t={t}>
+              {nameLink && (
+                <div className="b-choice mk-modes">
+                  <a href={nameLink}>{t("სახელით", "With a name", "С именем")}</a>
+                  <button type="button" aria-pressed>
+                    {t("ფოტოთი (ლითოფანი)", "With a photo (lithophane)", "С фото (литофания)")}
+                  </button>
+                </div>
+              )}
+              <Options spec={spec} change={change} names={names} t={t} only={preset ? ["flat"] : undefined}>
                 {g.images > 1 && (
                   <fieldset>
                     <legend>
@@ -514,6 +591,58 @@ export function LithophaneStudio({ locale, settings }: { locale: Locale; setting
                       >
                         <Trash2 size={18} />
                       </button>
+                    )}
+                  </div>
+                  <div className="lt-caption">
+                    <label>
+                      <span>
+                        {t("წარწერა (სურვილისამებრ)", "Caption (optional)", "Подпись (необязательно)")}
+                        <small>{Array.from(caption).length}/24</small>
+                      </span>
+                      <input
+                        name="caption"
+                        value={caption}
+                        maxLength={24}
+                        spellCheck={false}
+                        placeholder={t("ნინო და გიორგი · 2027", "Emma & Jack · 2027", "Анна и Иван · 2027")}
+                        onChange={(e) => setCaption(cleanCaption(e.target.value))}
+                      />
+                    </label>
+                    {captionText && (
+                      <>
+                        <div className="b-choice lt-caption-fonts" role="group" aria-label={t("შრიფტი", "Font", "Шрифт")}>
+                          {captionFonts.map((font) => (
+                            <button key={font} type="button" aria-pressed={captionFont === font} onClick={() => setCaptionFont(font)}>
+                              <b style={{ fontFamily: '"' + captionFamily(font) + '", sans-serif' }}>{font === "script" ? "Aa" : "აა"}</b>
+                              {font === "sans"
+                                ? t("თანამედროვე", "Modern", "Современный")
+                                : font === "serif"
+                                  ? t("კლასიკური", "Classic", "Классический")
+                                  : t("ხელნაწერი", "Script", "Рукописный")}
+                            </button>
+                          ))}
+                        </div>
+                        {places.length > 1 && (
+                          <div className="b-choice lt-caption-place" role="group" aria-label={t("ადგილი", "Position", "Положение")}>
+                            {places.map((p) => (
+                              <button key={p} type="button" aria-pressed={place === p} onClick={() => setCaptionPlace(p)}>
+                                {p === "bottom" ? t("ქვემოთ", "Bottom", "Снизу") : t("ზემოთ", "Top", "Сверху")}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <small>
+                          {g.images > 1
+                            ? t("წარწერა პირველ ფოტოზე ჩაიჭრება.", "The caption goes on the first photo.", "Подпись будет на первом фото.")
+                            : captionFont === "script"
+                              ? t(
+                                  "ხელნაწერი შრიფტი ლათინურ და რუსულ ასოებზეა. ქართული ტექსტი კლასიკურით ჩაიწერება.",
+                                  "Script applies to Latin and Cyrillic letters; Georgian uses the classic face.",
+                                  "Рукописный шрифт для латиницы и кириллицы; грузинский текст будет классическим.",
+                                )
+                              : t("წარწერა სინათლეზე მუქად გამოჩნდება.", "The caption shows dark against the light.", "Подпись видна тёмной на просвет.")}
+                        </small>
+                      </>
                     )}
                   </div>
                   {photo?.file && panel?.lowResolution && (

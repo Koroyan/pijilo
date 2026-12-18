@@ -111,12 +111,15 @@ export function Options({
   t,
   names,
   children,
+  only,
 }: {
   children: React.ReactNode;
   spec: Spec;
   change: (s: Spec) => void;
   t: Translation;
   names: Record<Spec["style"], string>;
+  /** A studio preset (the photo ornament) offers only some models; with one, the choice is hidden. */
+  only?: Spec["style"][];
 }) {
   const { style, height } = spec;
   const [min, max] = limits(style);
@@ -142,10 +145,10 @@ export function Options({
   );
   return (
     <>
-      <fieldset>
+      <fieldset hidden={only?.length === 1}>
         <legend>{t("მოდელი", "Model", "Модель")}</legend>
         <div className="b-choice lt-shapes">
-          {styles.map((k) => (
+          {styles.filter((k) => !only || only.includes(k)).map((k) => (
             <button
               key={k}
               type="button"

@@ -1,5 +1,5 @@
 "use client";
-import { Check, ImagePlus, ScanFace, Sparkles, User, Users, X } from "lucide-react";
+import { Cat, Check, ImagePlus, PawPrint, ScanFace, Sparkles, User, Users, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { angles, type Angle, type Design, type Settings } from "@/lib/figurine/shared";
 
@@ -15,6 +15,7 @@ type Props = {
   manual: boolean;
   alert: React.ReactNode;
   submit: (body: FormData) => void;
+  pet?: boolean;
 };
 type Upload = { file: File; url: string };
 function Slot({
@@ -66,7 +67,7 @@ function Slot({
     </div>
   );
 }
-export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel, count, choose, manual, alert, submit }: Props) {
+export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel, count, choose, manual, alert, submit, pet }: Props) {
   const [uploads, setUploads] = useState<Partial<Record<Angle, Upload>>>({});
   const [comment, setComment] = useState("");
   const [consent, setConsent] = useState(false);
@@ -122,6 +123,7 @@ export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel,
     form.set("comment", comment);
     form.set("consent", "yes");
     form.set("manual", manual ? "yes" : "no");
+    if (pet) form.set("subject", "pet");
     submit(form);
   }
   const labels = {
@@ -133,9 +135,15 @@ export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel,
   return (
     <form className="b-stack fig-design" onSubmit={start}>
       <div>
-        <h1>{t("შენი პიჭილო", "Your PIJILO", "Ваша PIJILO")}</h1>
+        <h1>{pet ? t("შენი ცხოველის ფიგურა", "Your pet figurine", "Фигурка вашего питомца") : t("შენი პიჭილო", "Your PIJILO", "Ваша PIJILO")}</h1>
         <p>
-          {manual
+          {pet
+            ? t(
+                "ატვირთე შენი ძაღლის, კატის ან სხვა შინაური ცხოველის ფოტო. ერთ სურათზე ფიგურას წინიდან, უკნიდან და ორივე გვერდიდან ნახავ.",
+                "Upload a photo of your dog, cat or other pet. See the figure from the front, back and both sides in one image.",
+                "Загрузите фото собаки, кошки или другого питомца. На одном изображении вы увидите фигурку спереди, сзади и с обоих боков.",
+              )
+            : manual
             ? t(
                 "ატვირთე ფოტოები და მოგვწერე, როგორი ფიგურა გსურს.",
                 "Upload photos and tell us how you would like your figure to look.",
@@ -152,12 +160,12 @@ export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel,
         <legend>{t("კომპოზიცია", "Composition", "Композиция")}</legend>
         <div className="b-choice">
           <button type="button" aria-pressed={count === 1} onClick={() => choose(1)}>
-            <User size={18} />
-            {t("ერთი ადამიანი", "One person", "Один человек")}
+            {pet ? <Cat size={18} /> : <User size={18} />}
+            {pet ? t("ერთი ცხოველი", "One pet", "Один питомец") : t("ერთი ადამიანი", "One person", "Один человек")}
           </button>
           <button type="button" aria-pressed={count === 2} onClick={() => choose(2)}>
-            <Users size={18} />
-            {t("წყვილი", "Couple", "Пара")}
+            {pet ? <PawPrint size={18} /> : <Users size={18} />}
+            {pet ? t("ორი ცხოველი", "Two pets", "Два питомца") : t("წყვილი", "Couple", "Пара")}
           </button>
         </div>
       </fieldset>
@@ -173,7 +181,19 @@ export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel,
           ))}
         </div>
         <small>
-          {count === 1
+          {pet
+            ? count === 1
+              ? t(
+                  "აუცილებელია მხოლოდ წინა ფოტო: მთლიანი ცხოველი, კარგი შუქით. გვერდითი და უკანა ფოტოები ბეწვის ფერებსა და ლაქებს ზუსტად გადმოგვცემს.",
+                  "Only the front photo is required: the whole animal in good light. Side and back photos help us match the coat colours and markings.",
+                  "Обязательно только фото спереди: животное целиком, при хорошем свете. Фото сбоку и сзади помогут точно передать окрас.",
+                )
+              : t(
+                  "წინა ფოტოზე ორივე ცხოველი უნდა ჩანდეს. ისინი ერთად, ერთ სადგამზე განთავსდება.",
+                  "Both pets must be in the front photo. They’ll share one base.",
+                  "На фото спереди должны быть оба питомца. Они будут на одной подставке.",
+                )
+            : count === 1
             ? t(
                 "აუცილებელია მხოლოდ წინა ფოტო. სხვა ხედები მსგავსების შენარჩუნებაში გვეხმარება.",
                 "Only the front is required. Additional angles help preserve likeness.",
@@ -200,11 +220,19 @@ export function DesignForm({ t, settings, locale, locked, sizePicker, sizeLabel,
           value={comment}
           maxLength={500}
           onChange={(e) => setComment(e.target.value)}
-          placeholder={t(
-            "მაგ. ლურჯი პერანგი, თეთრი ფეხსაცმელი და ყავის ჭიქა მარჯვენა ხელში",
-            "e.g. Blue shirt, white shoes and a coffee in the right hand",
-            "Например, синяя рубашка, белые кеды и кофе в правой руке",
-          )}
+          placeholder={
+            pet
+              ? t(
+                  "მაგ. ზის, წითელი საყელო, მარჯვენა ყური ოდნავ ჩამოკიდებული",
+                  "e.g. Sitting, red collar, right ear slightly folded",
+                  "Например, сидит, красный ошейник, правое ухо слегка опущено",
+                )
+              : t(
+                  "მაგ. ლურჯი პერანგი, თეთრი ფეხსაცმელი და ყავის ჭიქა მარჯვენა ხელში",
+                  "e.g. Blue shirt, white shoes and a coffee in the right hand",
+                  "Например, синяя рубашка, белые кеды и кофе в правой руке",
+                )
+          }
         />
         <small className="fig-count">{comment.length} / 500</small>
       </label>

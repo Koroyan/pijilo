@@ -5,7 +5,9 @@ export type Angle = (typeof angles)[number];
 export type Height = (typeof heights)[number];
 export const isHeight = (n: number): n is Height => heights.some((h) => h === n);
 // Older drafts predate the size picker.
-export type Design = { initialCm?: Height; locale: Locale; count: 1 | 2; comment: string; angles: Angle[] };
+export type Subject = "person" | "pet";
+// Drafts made before pets existed have no subject: they are people.
+export type Design = { initialCm?: Height; locale: Locale; count: 1 | 2; comment: string; angles: Angle[]; subject?: Subject };
 export type Prices = Record<Height, number | null>;
 export type Sheet = { cm: Height; state: "queued" | "running" | "ready" | "failed"; problem: string | null };
 export type Project = {

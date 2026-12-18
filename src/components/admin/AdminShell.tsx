@@ -28,8 +28,8 @@ type Counts = { orders: number; requests: number; low: number; owed: number };
 
 const NAV = [
   { href: "/admin", label: "მთავარი", Icon: LayoutDashboard, exact: true },
-  { href: "/admin/orders", label: "შეკვეთები", Icon: Receipt, count: "orders" as const },
-  { href: "/admin/requests", label: "ფიგურების მოთხოვნები", short: "მოთხოვნები", Icon: Gift, count: "requests" as const },
+  { href: "/admin/requests", label: "პერსონალური შეკვეთები", short: "პერსონალური", Icon: Gift, count: "requests" as const },
+  { href: "/admin/orders", label: "Vallejo შეკვეთები", short: "მარკეტი", Icon: Receipt, count: "orders" as const },
   { href: "/admin/custom-3d", label: "Custom 3D", Icon: Box },
   { href: "/admin/products", label: "პროდუქტები", Icon: Package, count: "low" as const },
   { href: "/admin/photos", label: "საიტის ფოტოები", short: "ფოტოები", Icon: Images },

@@ -25,3 +25,7 @@ __pycache__/
 
 # MediaPipe runtime, copied from node_modules on install (scripts/copy-vendor.mjs)
 /public/vendor/mediapipe/
+# manifold-3d runtime for the Maker preview, also copied by scripts/copy-vendor.mjs
+/public/vendor/manifold/
+# MapLibre GL for the city map area picker, also copied by scripts/copy-vendor.mjs
+/public/vendor/maplibre/

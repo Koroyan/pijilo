@@ -5,7 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { isAdmin } from "@/lib/admin/auth";
 import { settings, folder } from "@/lib/lithophane/server";
-import { readSpec, layout, relief, priceFor, shapeNames } from "@/lib/lithophane/engine";
+import { readSpec, layout, relief, priceFor, shapeNames, cleanCaption } from "@/lib/lithophane/engine";
 import { baseGuide } from "@/lib/lithophane/guide";
 import { joint } from "@/lib/lithophane/solids";
 import { proof } from "@/lib/lithophane/proof";
@@ -105,6 +105,14 @@ export async function POST(req: NextRequest) {
   }
   const spec = readSpec(raw);
   if (!spec) return error("fields");
+  // The studio preset (the photo ornament is a flat panel) and an optional caption, already drawn into the tone map.
+  const preset = get("preset");
+  const caption = get("caption").replace(/\s+/g, " ");
+  const captionFont = caption ? get("caption_font") || "sans" : "";
+  const captionPlace = caption ? get("caption_place") || "bottom" : "";
+  if ((preset && preset !== "ornament") || (preset && spec.style !== "flat")) return error("fields");
+  if (caption && (Array.from(caption).length > 24 || cleanCaption(caption) !== caption)) return error("fields");
+  if (caption && (!["sans", "serif", "script"].includes(captionFont) || !["bottom", "top"].includes(captionPlace))) return error("fields");
   const price = priceFor(config.prices, spec);
   const delivery = config.delivery[area];
   if (get("delivery") !== String(delivery) || get("price") !== String(price ?? "quote")) return error("price", 409);
@@ -124,7 +132,7 @@ export async function POST(req: NextRequest) {
   }
   const mapHash = hash(map);
   const submission = createHash("sha256")
-    .update(JSON.stringify([spec, mapHash, ...sources.map(hash), name, phone, area, address, notes, price, delivery, locale]))
+    .update(JSON.stringify([spec, mapHash, ...sources.map(hash), name, phone, area, address, notes, price, delivery, locale, preset, caption, captionFont, captionPlace]))
     .digest("hex");
   const existing = () => one<{ reference: string }>("SELECT reference FROM lithophane_orders WHERE submission=?", submission)?.reference;
   const duplicate = existing();
@@ -141,6 +149,16 @@ export async function POST(req: NextRequest) {
   const variant = kind + " · " + (g.base ? "Ø " + g.height : (g.copies > 1 ? "Ø " : "") + format(g.span) + " × " + spec.height) + " მმ";
   const fit = g.base && joint(g);
   const details = [
+    preset === "ornament" && "საახალწლო სათამაშო ფოტოთი",
+    caption &&
+      "წარწერა: " +
+        caption +
+        " · " +
+        ({ sans: "თანამედროვე", serif: "კლასიკური", script: "ხელნაწერი" } as Record<string, string>)[captionFont] +
+        " შრიფტი · " +
+        (captionPlace === "top" ? "ზემოთ" : "ქვემოთ") +
+        (g.images > 1 ? " · პირველ ფოტოზე" : "") +
+        " (უკვე ჩაჭრილია რელიეფში)",
     "თეთრი PLA · რელიეფი " + g.min + "–" + g.max + " მმ",
     !g.base && "ჩარჩო " + spec.frame + " მმ · განათების გარეშე · მოდელის სიღრმე " + format(g.depth) + " მმ",
     g.style === "arc" && "რკალის სიგრძე " + format(g.width) + " მმ",
@@ -176,7 +194,7 @@ export async function POST(req: NextRequest) {
     .filter(Boolean)
     .join("\n");
   const items = [
-    { title: "ლითოფანი", variant, qty: 1, lineTotal: price },
+    { title: preset === "ornament" ? "საახალწლო სათამაშო" : "ლითოფანი", variant, qty: 1, lineTotal: price },
     { title: "მიწოდება", variant: area, qty: 1, lineTotal: delivery },
   ];
   const total = price === null ? null : Math.round((price + delivery) * 100) / 100;

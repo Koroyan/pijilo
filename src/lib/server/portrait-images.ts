@@ -23,7 +23,7 @@ export async function normalizePhoto(file: FormDataEntryValue) {
 }
 
 export class ImageFailure extends Error {
-  constructor(readonly code: "disabled" | "busy" | "rejected" | "image" | "auth") {
+  constructor(readonly code: "disabled" | "busy" | "rejected" | "image" | "auth" | "quota") {
     super(code);
   }
 }
@@ -45,8 +45,18 @@ export async function editPortrait(dir: string, inputs: string[], target: string
     redirect: "error",
     cache: "no-store",
   });
-  if (!res.ok)
+  if (!res.ok) {
+    // An empty OpenAI balance also answers 429: tell it apart from a real rate limit so the owner knows to top up.
+    const code = await res
+      .json()
+      .then((j) => String(j?.error?.code ?? j?.error?.type ?? ""))
+      .catch(() => "");
+    if (/quota|credit|billing/i.test(code)) {
+      console.error("[images] OpenAI has no credit left: add credit at platform.openai.com → Billing");
+      throw new ImageFailure("quota");
+    }
     throw new ImageFailure(res.status === 429 ? "busy" : res.status === 400 ? "rejected" : [401, 403].includes(res.status) ? "auth" : "image");
+  }
   const response = await res.json();
   recordImageUsage(product, body, response.usage);
   const b64 = response.data?.[0]?.b64_json;

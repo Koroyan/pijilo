@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="1000" viewBox="0 0 1000 1000">
+ <rect width="1000" height="1000" fill="white"/>
+ <defs>
+  <linearGradient id="plumage" x1="0" y1="0" x2="0.65" y2="0.8">
+   <stop stop-color="#241E32"/><stop offset=".4" stop-color="#A83043"/><stop offset=".66" stop-color="#371E32"/><stop offset="1" stop-color="#B93E43"/>
+  </linearGradient>
+  <g id="wing" fill="url(#plumage)">
+   <path d="M482 404 Q417 301 300 298 Q205 294 117 213 Q115 254 209 309 Q141 282 76 240 Q83 301 179 344 Q104 319 46 287 Q59 354 166 391 Q90 380 32 342 Q50 424 171 438 Q89 442 28 409 Q51 484 189 481 Q113 505 34 486 Q74 550 212 526 Q141 562 55 556 Q100 609 239 563 Q184 610 101 617 Q174 652 275 590 Q234 636 167 665 Q235 682 312 615 Q292 662 244 696 Q324 692 371 598 L434 565Z"/>
+   <path fill="#F09D62" d="M428 405 Q356 331 239 335 Q331 342 390 420 Q341 378 223 380 Q340 404 362 452 Q315 425 197 430 Q303 446 342 485 Q258 471 195 488 Q273 488 331 515 Q263 515 216 550 Q294 527 352 545 L396 501Z"/>
+   <path d="M503 854 Q490 853 474 819 L465 707 L453 823 Q433 813 427 780 L432 685 L397 796 Q377 774 386 726 L409 650 L348 742 Q329 719 355 662 L405 539 L503 540Z"/>
+   <path d="M503 199 Q459 194 423 211 L350 161 L380 256 Q356 313 386 367 Q349 504 386 612 L367 656 L417 632 L436 677 L504 729Z"/>
+   <path fill="white" d="M490 274 Q456 244 392 231 Q397 337 473 326 L494 293Z"/>
+   <path d="M418 252 Q453 257 475 280 A30 30 0 1 1 418 252"/>
+   <circle cx="442" cy="280" r="10" fill="white"/>
+   <path fill="white" d="M387 339 L476 383 L465 403 Q414 386 387 339 M417 612 L481 651 L481 677Z"/>
+  </g>
+ </defs>
+ <use xlink:href="#wing"/>
+ <use xlink:href="#wing" transform="translate(1000 0) scale(-1 1)"/>
+ <path fill="#F09D62" d="M479 340 L500 306 L521 340 L500 385Z"/>
+</svg>

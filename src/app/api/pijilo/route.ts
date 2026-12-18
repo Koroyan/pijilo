@@ -63,8 +63,16 @@ export async function POST(req: NextRequest) {
   if (action === "start") {
     const count = Number(get("count")),
       comment = get("comment"),
-      locale = get("locale");
-    if (!isHeight(cm) || (count !== 1 && count !== 2) || comment.length > 500 || get("consent") !== "yes" || !isLocale(locale))
+      locale = get("locale"),
+      subject = get("subject") || "person";
+    if (
+      !isHeight(cm) ||
+      (count !== 1 && count !== 2) ||
+      comment.length > 500 ||
+      get("consent") !== "yes" ||
+      !isLocale(locale) ||
+      (subject !== "person" && subject !== "pet")
+    )
       return error("fields");
     if (!f.has("front")) return error("front");
     if (
@@ -84,7 +92,7 @@ export async function POST(req: NextRequest) {
         if (!jpg) return error("photo");
         await writeFile(join(dir, original(a)), jpg, { mode: 0o600 });
       }
-      const job = create(owner, id, { count, comment, locale, angles: selected, initialCm: cm }, manual);
+      const job = create(owner, id, { count, comment, locale, angles: selected, initialCm: cm, ...(subject === "pet" ? { subject } : {}) }, manual);
       if (!job) return error("budget", 429);
       keep = job.id === id;
       if (keep && !manual) after(drainFigurines);
