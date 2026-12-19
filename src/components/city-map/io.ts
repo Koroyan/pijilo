@@ -81,6 +81,7 @@ export type FoundBorder = { lat: number; lon: number; span: number; outline: [nu
 /** A border from our server (OpenStreetMap): by place, with the other areas there, or one area by its id. */
 export async function findBorder(p: { lat?: number; lon?: number; name: string; osm?: string; locale: string }, signal?: AbortSignal) {
   const url = new URL("/api/city-map/border", location.origin);
+  url.searchParams.set("v", "2");
   for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   const res = await fetch(url, { signal });
   if (!res.ok) throw Error("border");

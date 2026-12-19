@@ -5,7 +5,8 @@ import { allow, ipFrom } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 const fail = (status: number) => Response.json({ error: "border" }, { status, headers: { "Cache-Control": "no-store" } });
-const ok = (body: unknown) => Response.json(body, { headers: { "Cache-Control": "public, max-age=86400" } });
+// The server keeps its own cache and may learn a better border later (Overpass after a busy spell), so browsers don't keep answers.
+const ok = (body: unknown) => Response.json(body, { headers: { "Cache-Control": "no-store" } });
 
 /**
  * A place's border from OpenStreetMap: `lat`, `lon` and `name` give the areas there (best first)
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
     const lat = Number(q.get("lat")), lon = Number(q.get("lon"));
     if (!(Math.abs(lat) <= 80 && Math.abs(lon) <= 180)) return fail(400);
     const { options, partial } = await borderOptions(lat, lon, name, lang);
-    const answer = (body: object) => (partial ? Response.json({ ...body, partial }, { headers: { "Cache-Control": "no-store" } }) : ok(body));
+    const answer = (body: object) => ok(partial ? { ...body, partial } : body);
     // The first area that makes a printable outline (a rare tangled border is skipped).
     for (const o of options.slice(0, 3)) {
       const border = await borderShape(o.osm, o.name);
