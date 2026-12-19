@@ -5,8 +5,12 @@
  * Pure module: the browser preview and the print build make the same solid.
  */
 import type { CrossSection, Manifold, ManifoldToplevel } from "manifold-3d";
+import { georgia } from "./landmarks-ge.ts";
 
 type Vec3 = [number, number, number];
+
+/** The ground under a point of the model (model mm, before its turn), relative to the ground under its centre (mm). */
+export type Lift = (x: number, y: number) => number;
 
 export type Landmark = {
   name: string;
@@ -16,10 +20,13 @@ export type Landmark = {
   turn: number;
   /** Half the side of the square site whose buildings the model replaces (metres). */
   site: number;
+  /** Add the model without clearing its site: walls through a town, a bridge between its banks. `site` then only says
+   * how far the model reaches. */
+  keep?: boolean;
   /** Real height (metres), for the height cap. */
   height: number;
   /** The model: `s` mm per metre across, `v` mm per metre up. */
-  build: (w: ManifoldToplevel, s: number, v: number, below: number) => { solid: Manifold; footprint: CrossSection };
+  build: (w: ManifoldToplevel, s: number, v: number, below: number, lift: Lift) => { solid: Manifold; footprint: CrossSection };
 };
 
 /** Gaps narrower than this close up, thinner members grow to it: what a 0.4 mm nozzle prints cleanly (mm). */
@@ -147,4 +154,5 @@ function eiffel(w: ManifoldToplevel, s: number, v: number, below: number) {
 export const landmarks: Landmark[] = [
   // The square of the site follows the Champ de Mars: legs to the north, east, south and west.
   { name: "Eiffel Tower", lat: 48.85827, lon: 2.29449, turn: 45, site: 68, height: 330, build: eiffel },
+  ...georgia,
 ];

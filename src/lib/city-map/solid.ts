@@ -332,7 +332,7 @@ export function citySolids(w: ManifoldToplevel, fonts: FontSet | null, spec: Cit
   const onSite = (px: number, py: number) =>
     sites.some((t) => {
       const dx = px - t.x, dy = py - t.y;
-      return Math.abs(dx * t.cos + dy * t.sin) <= t.r && Math.abs(dy * t.cos - dx * t.sin) <= t.r;
+      return !t.lm.keep && Math.abs(dx * t.cos + dy * t.sin) <= t.r && Math.abs(dy * t.cos - dx * t.sin) <= t.r;
     });
   // Footprints first: a part standing on others and an outline around parts both look at their neighbours.
   type Footprint = { b: PlanBuilding; cs: CrossSection; box: [number, number, number, number] };
@@ -393,8 +393,14 @@ export function citySolids(w: ManifoldToplevel, fonts: FontSet | null, spec: Cit
       v = s * spec.heights;
     if (t.lm.height * v > cap) v = Math.max(s, cap / t.lm.height);
     if (t.lm.height * v > cap) s = v = cap / t.lm.height;
-    const { solid: model, footprint } = t.lm.build(w, s, v, SKIN);
-    let placed = model.rotate([0, 0, t.lm.turn]).translate([t.x, t.y, flat ? GROUND : ground(t.x, t.y)]);
+    // The ground under the model relative to its centre: walls follow it; a compact model reaches down to its lowest
+    // point, so that it never floats on a slope.
+    const z0 = flat ? GROUND : ground(t.x, t.y);
+    const lift = (x: number, y: number) => (flat ? 0 : ground(t.x + x * t.cos - y * t.sin, t.y + x * t.sin + y * t.cos) - z0);
+    let low = 0;
+    if (!flat && !t.lm.keep) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) low = Math.min(low, lift((i * t.r) / 3, (j * t.r) / 3));
+    const { solid: model, footprint } = t.lm.build(w, s, v, SKIN - low, lift);
+    let placed = model.rotate([0, 0, t.lm.turn]).translate([t.x, t.y, z0]);
     let base = footprint.rotate(t.lm.turn).translate([t.x, t.y]);
     if (!insideBox(Math.abs(t.x) + t.r * Math.SQRT2, Math.abs(t.y) + t.r * Math.SQRT2)) {
       placed = placed.intersect(inset.extrude(400).translate([0, 0, -1]));
