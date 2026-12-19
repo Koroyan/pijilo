@@ -70,14 +70,18 @@ function stlBounds(stl: Uint8Array) {
   return { x0: b[0], y0: b[1], x1: b[2], y1: b[3] };
 }
 
-/** One part of an object: a binary STL in the object's coordinates and its filament (1-based). */
-export type BambuPart = { name: string; stl: Uint8Array; filament: number };
+/**
+ * One part of an object: a binary STL in the object's coordinates and its filament (1-based). A `modifier` prints
+ * nothing itself: inside it the object prints with the part's `settings` (Bambu Studio's keys and string values,
+ * lists comma-separated), e.g. another infill direction or speed. Modifiers keep the object's filament.
+ */
+export type BambuPart = { name: string; stl: Uint8Array; filament: number; modifier?: boolean; settings?: Record<string, string> };
 /**
  * One printed object: a binary STL standing on z = 0, its filament (1-based), and where its centre goes relative to
  * the bed's centre. With `parts` the object is made of several solids, each in its own filament: Bambu Studio shows
  * the colours straight away (Prepare too) and the AMS changes filament only where two parts share a layer.
  */
-export type BambuObject = { name: string; stl: Uint8Array; filament: number; x?: number; y?: number; plate?: number; parts?: BambuPart[] };
+export type BambuObject = { name: string; stl: Uint8Array; filament: number; x?: number; y?: number; plate?: number; parts?: BambuPart[]; settings?: Record<string, string> };
 export type BambuJob = {
   title: string;
   objects: BambuObject[];
@@ -136,6 +140,9 @@ export function flushVolume(from: string, to: string, min = 110) {
 }
 
 const hex8 = (n: number) => n.toString(16).padStart(8, "0");
+/** Per-object or per-part settings, as Bambu Studio writes them into model_settings.config. */
+const settingsXml = (settings: Record<string, string> | undefined, pad: string) =>
+  Object.entries(settings ?? {}).map(([key, value]) => `${pad}<metadata key="${xml(key)}" value="${xml(value)}"/>\n`).join("");
 
 /** Template keys that hold four values for another reason than four filaments (bed corners). */
 const notPerFilament = new Set(["printable_area", "wrapping_exclude_area"]);
@@ -200,7 +207,7 @@ export function bambuProject(job: BambuJob): Buffer {
     const b = list.map((p) => stlBounds(p.stl));
     const cx = (Math.min(...b.map((v) => v.x0)) + Math.max(...b.map((v) => v.x1))) / 2,
       cy = (Math.min(...b.map((v) => v.y0)) + Math.max(...b.map((v) => v.y1))) / 2;
-    const parts = list.map((p) => ({ ...p, id: next++, xml: meshXml(p.stl, cx, cy), label: xml(p.name) }));
+    const parts = list.map((p: BambuPart) => ({ ...p, id: next++, xml: meshXml(p.stl, cx, cy), label: xml(p.name) }));
     return {
       ...o,
       k,
@@ -260,11 +267,14 @@ export function bambuProject(job: BambuJob): Buffer {
         .map(
           (o) =>
             `  <object id="${o.top}">\n    <metadata key="name" value="${o.label}"/>\n    <metadata key="extruder" value="${o.parts[0].filament}"/>\n` +
+            settingsXml(o.settings, "    ") +
             o.parts
               .map(
                 (p) =>
-                  `    <part id="${p.id}" subtype="normal_part">\n      <metadata key="name" value="${p.label}"/>\n` +
-                  `      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n      <metadata key="extruder" value="${p.filament}"/>\n` +
+                  `    <part id="${p.id}" subtype="${p.modifier ? "modifier_part" : "normal_part"}">\n      <metadata key="name" value="${p.label}"/>\n` +
+                  '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n' +
+                  (p.modifier ? "" : `      <metadata key="extruder" value="${p.filament}"/>\n`) +
+                  settingsXml(p.settings, "      ") +
                   '      <mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n    </part>\n',
               )
               .join("") +

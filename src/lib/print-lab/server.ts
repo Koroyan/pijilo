@@ -20,6 +20,8 @@ import { isLive, livePicks, liveSlots, type LiveModel } from "./live";
 import { inkNames, liveExtras, liveJob, livePreview, liveProject } from "./live-print";
 import { isMirror, mirrorPicks, mirrorSlots, type MirrorModel } from "./mirror";
 import { mirrorExtras, mirrorJob, mirrorParts, mirrorPreview, mirrorProject } from "./mirror-print";
+import { invisibleAngles, invisibleLayers, isInvisible, type InvisibleModel } from "./invisible";
+import { invisiblePreview, invisibleProject, invisibleTest, testPatches } from "./invisible-print";
 import {
   priceKeys,
   dualParts,
@@ -241,6 +243,23 @@ function liveGuide(m: LiveModel, reference: string) {
   ].join("\n");
 }
 
+function invisibleGuide(m: InvisibleModel, reference: string) {
+  const L = invisibleLayers;
+  return [
+    "PIJILO · უხილავი ფოტო " + reference,
+    ...describe(m).details,
+    "",
+    "ფილამენტი: გამჭვირვალე PLA, საღებავის გარეშე (Clear / Transparent / Natural). ფერადი ან მქრქალი PLA არ გამოდგება: სინათლე უნდა გაიაროს.",
+    "გახსენი 00-…-All.3mf Bambu Studio-ში როგორც პროექტი და დაბეჭდე როგორც არის: ფენა " + L.height + " მმ, " + m.layers + " ფენა (" + m.thickness + " მმ), შევსება 100% „Aligned Rectilinear“ — ყველა ფენის ხაზები ერთი მიმართულებითაა. ეს არის მთელი ხრიკი: ჩვეულებრივი პარამეტრებით (ხაზები ყოველ ფენაზე 90°-ით ბრუნავს) სურათი ქრება.",
+    "სურათი მოდიფიკატორებშია (Lines 15°/22.5°/30°/45°): " + L.image + " შუა ფენაში თითოეული უბნის ხაზები თავისი კუთხითაა. ქვედა " + L.bottom + " და ზედა " + L.top + " ფენა ყველგან 0°-ზეა, ამიტომ ზედაპირი ერთნაირი ჩანს. მოდიფიკატორებს ნუ წაშლი და პარამეტრებს ნუ შეცვლი.",
+    "სიჩქარე: შევსება შაბლონის 270 მმ/წმ-ით. რაც უფრო სწრაფად იბეჭდება, მით უფრო ძლიერია ეფექტი (Roper et al., Cambridge, 2022). პირველი ფენა ნელია და ეს არ უშლის.",
+    "შემოწმება: ტელეფონზე გახსენი სრულიად თეთრი ეკრანი (მაქსიმალური სიკაშკაშით), ბარათი დადე და ზემოდან პოლარიზებული ფილტრით ან სათვალით შეხედე. ფილტრი ან ბარათი ნელა მოაბრუნე, სანამ ფონი არ გაშავდება — მაშინ სურათი ყველაზე კაშკაშაა. 45°-ით მობრუნებისას სურათი ნეგატივად იქცევა.",
+    "ტესტის ზოლი (Test-Strip.3mf, 74 × 16 მმ): ერთხელ დაბეჭდე ახალ ფილამენტზე. ხუთ კვადრატში მარცხნიდან " + testPatches.join(", ") + " ფენაა 45°-ზე. თუ " + L.image + "-ფენიანი (მესამე) კვადრატი მკრთალი/ნაცრისფერია, ფილამენტი სუსტად პოლარიზდება — სცადე უფრო ცივი საქშენი (200–205°C) ან სხვა გამჭვირვალე PLA. მითხარი შედეგი და ფენების რაოდენობას შევცვლი.",
+    "კომპლექტში ჩადე წრფივი პოლარიზაციის ფილტრის (linear polarizer film) 2 ნაჭერი, ბარათის ზომაზე: ერთი სანახავად, მეორე ბარათის ქვეშ დასადებად, თუ ტელეფონის ეკრანი ფონს ბოლომდე არ აშავებს (ზოგი ტელეფონის შუქი 45°-ზეა პოლარიზებული). ორივე ერთი ფურცლიდან, ერთი მიმართულებით მოჭერი, კიდეები ფურცლის კიდეების პარალელურად. შემოწმება: ერთი მეორეზე 90°-ით მობრუნებული უნდა გაშავდეს. ქვედა ნაჭერი ბარათის კიდეებს გაუსწორე. პოლარიზებული მზის სათვალეც მუშაობს.",
+    "Preview.png: მარცხნივ ბარათი ჩვეულებრივ შუქზე, მარჯვნივ ტელეფონზე ფილტრით.",
+  ].join("\n");
+}
+
 function mirrorGuide(m: MirrorModel, reference: string) {
   const slots = mirrorSlots(m.spec);
   return [
@@ -259,6 +278,19 @@ function mirrorGuide(m: MirrorModel, reference: string) {
 
 export async function printFiles(model: PrintModel, reference = "", spec?: PrintSpec) {
   const prefix = "PIJILO-" + (reference ? reference + "-" : "");
+  if (isInvisible(model)) {
+    const project = invisibleProject(model, reference);
+    return {
+      name: prefix + "Invisible-Photo.zip",
+      data: zip([
+        { name: "00-" + project.name, data: project.data },
+        { name: "01-Card.stl", data: Buffer.from(project.stl) },
+        { name: "Test-Strip.3mf", data: invisibleTest() },
+        { name: "Preview.png", data: await invisiblePreview(model) },
+        { name: "PIJILO-KA.txt", data: text(invisibleGuide(model, reference)) },
+      ]),
+    };
+  }
   if (isMirror(model)) {
     const job = mirrorJob(model), project = mirrorProject(model, reference, job);
     return {
@@ -367,6 +399,17 @@ export const zipHeaders = (name: string, size: number) => ({
 
 /** One line per fact for the admin page and Telegram. */
 export function describe(model: PrintModel) {
+  if (isInvisible(model)) {
+    const s = model.spec, size = (model.W / 10) + " × " + (model.H / 10) + " სმ";
+    return {
+      title: "უხილავი ფოტო",
+      variant: (s.shape === "square" ? "კვადრატი " : "ბარათი ") + size,
+      details: [
+        "უხილავი ფოტო · გამჭვირვალე PLA · " + (s.shape === "square" ? "კვადრატი" : s.orient === "portrait" ? "ბარათი, ვერტიკალური" : "ბარათი, ჰორიზონტალური") + " " + size + " · სისქე " + model.thickness + " მმ",
+        "5 ტონი = ხაზების კუთხე " + invisibleAngles.join("°/") + "° · უჯრა " + model.cols + " × " + model.rows + " · კომპლექტში 2 პოლარიზაციის ფილტრი",
+      ],
+    };
+  }
   if (isMirror(model)) {
     const s = model.spec;
     return {

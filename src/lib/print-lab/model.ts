@@ -16,6 +16,7 @@ import { heroBytes } from "./hero-lamp.ts";
 import { lampLayout, lampSizes, readShadow, shadowModel, type ShadowModel, type ShadowSpec } from "./shadow.ts";
 import { liveBytes, liveModel, liveSizes, readLive, type LiveModel, type LiveSpec } from "./live.ts";
 import { mirrorBytes, mirrorModel, mirrorSizes, readMirror, type MirrorModel, type MirrorSpec } from "./mirror.ts";
+import { invisibleBytes, invisibleModel, invisibleShapes, readInvisible, type InvisibleModel, type InvisibleSpec } from "./invisible.ts";
 
 export type Vec = [number, number, number];
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -1072,10 +1073,10 @@ export function topoNote(g: PaintModel, reference = "", parts: string[] = []) {
 
 /* ───────────────────────────── Orders ───────────────────────────── */
 
-export type PrintSpec = DualSpec | PaintSpec | TopoSpec | ShadowSpec | LiveSpec | MirrorSpec;
-export const readSpec = (raw: unknown): PrintSpec | null => readDual(raw) ?? readPaint(raw) ?? readTopo(raw) ?? readShadow(raw) ?? readLive(raw) ?? readMirror(raw);
-export const priceKey = (s: PrintSpec) => (s.product === "dual" ? "dual-" + s.width : s.product === "live" && s.colors === 4 ? "live4-" + s.size : (s.product === "shadow" && s.mount ? s.mount : s.product) + "-" + s.size);
-export const priceKeys = [...lampSizes.map((s) => "hero-" + s), ...lampSizes.map((s) => "wall-" + s),...lampSizes.map((s) => "shadow-" + s), ...dualWidths.map((w) => "dual-" + w), ...paintSizes.map((s) => "paint-" + s), ...topoSizes.map((s) => "topo-" + s), ...liveSizes.map((s) => "live-" + s), ...liveSizes.map((s) => "live4-" + s), ...mirrorSizes.map((s) => "mirror-" + s)];
+export type PrintSpec = DualSpec | PaintSpec | TopoSpec | ShadowSpec | LiveSpec | MirrorSpec | InvisibleSpec;
+export const readSpec = (raw: unknown): PrintSpec | null => readDual(raw) ?? readPaint(raw) ?? readTopo(raw) ?? readShadow(raw) ?? readLive(raw) ?? readMirror(raw) ?? readInvisible(raw);
+export const priceKey = (s: PrintSpec) => (s.product === "dual" ? "dual-" + s.width : s.product === "invisible" ? "invisible-" + s.shape : s.product === "live" && s.colors === 4 ? "live4-" + s.size : (s.product === "shadow" && s.mount ? s.mount : s.product) + "-" + s.size);
+export const priceKeys = [...lampSizes.map((s) => "hero-" + s), ...lampSizes.map((s) => "wall-" + s),...lampSizes.map((s) => "shadow-" + s), ...dualWidths.map((w) => "dual-" + w), ...paintSizes.map((s) => "paint-" + s), ...topoSizes.map((s) => "topo-" + s), ...liveSizes.map((s) => "live-" + s), ...liveSizes.map((s) => "live4-" + s), ...mirrorSizes.map((s) => "mirror-" + s), ...invisibleShapes.map((s) => "invisible-" + s)];
 export const priceFor = (prices: Record<string, number | null>, s: PrintSpec) => prices[priceKey(s)] ?? null;
 
 /** Byte length of the field the browser sends with an order: Float32 tones (A then B) or one colour rank per grid point. */
@@ -1092,16 +1093,18 @@ export function fieldBytes(s: PrintSpec) {
   if (s.product === "dual") return dualCells(dualLayout(s)) * 2 * 4;
   if (s.product === "live") return liveBytes(s);
   if (s.product === "mirror") return mirrorBytes(s);
+  if (s.product === "invisible") return invisibleBytes(s);
   const g = s.product === "topo" ? topoLayout(s) : paintLayout(s);
   return (g.nx + 1) * (g.ny + 1);
 }
 /** Checks a field received from the browser and returns the model it describes, or null. */
-export type PrintModel = DualMesh | PaintModel | ShadowModel | LiveModel | MirrorModel;
+export type PrintModel = DualMesh | PaintModel | ShadowModel | LiveModel | MirrorModel | InvisibleModel;
 export function readField(s: PrintSpec, bytes: Uint8Array): PrintModel | null {
   if (bytes.length !== fieldBytes(s)) return null;
   if (s.product === "shadow") return shadowModel(s, bytes.slice());
   if (s.product === "live") return liveModel(s, bytes.slice());
   if (s.product === "mirror") return mirrorModel(s, bytes.slice());
+  if (s.product === "invisible") return invisibleModel(s, bytes.slice());
   if (s.product === "dual") {
     const g = dualLayout(s),
       cells = dualCells(g);

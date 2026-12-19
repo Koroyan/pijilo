@@ -21,6 +21,8 @@ export function gifts(locale: Locale): Gift[] {
       t("მოკლე ვიდეო დაბეჭდილ სურათად: გადასწიე ცხაური და კადრი მოძრაობს.", "A short clip in print: slide the grille and the picture moves.", "Короткое видео в печати: сдвиньте решётку — и кадр оживает."), "ვიდეო მოძრავი ანიმაცია video animation scanimation видео анимация"),
     item("mirror-portrait", "print-lab/mirror", "photos", t("სარკის პორტრეტი", "Mirror portrait", "Зеркальный портрет"),
       t("ფირფიტაზე უცნაური რკალია, სარკის ცილინდრში კი შენი პორტრეტი აეწყობა.", "A strange arc on the plate becomes your portrait in a mirror cylinder.", "Странная дуга на пластине складывается в ваш портрет в зеркальном цилиндре."), "სარკე პორტრეტი ანამორფოზი mirror anamorphic illusion зеркало анаморфоз"),
+    item("invisible-photo", "print-lab/invisible", "photos", t("უხილავი ფოტო", "Invisible photo", "Невидимое фото"),
+      t("გამჭვირვალე ბარათი ცარიელი ჩანს, ფილტრით კი შენი ფოტო ანათებს.", "A clear card that looks empty until a filter reveals your photo.", "Прозрачная карточка выглядит пустой, а через фильтр на ней светится ваше фото."), "უხილავი ფარული საიდუმლო პოლარიზაცია ბარათი invisible hidden secret polarized card невидимый скрытый секрет поляризация"),
     item("photo-album", "maker/album", "photos", t("ფოტოალბომი", "Photo book", "Фотоальбом"),
       t("შეარჩიე ყდა და შეაგროვე 3–15 ფოტო მინიატიურულ წიგნში.", "Design a cover and collect 3–15 photos in a miniature book.", "Оформите обложку и соберите от 3 до 15 фото в мини-книге."), "ალბომი წიგნი album book"),
     item("shadow-lamp", "print-lab/shadow", "lights", t("ჩრდილის სანათი", "Shadow lamp", "Теневой светильник"),

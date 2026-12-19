@@ -22,6 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/custom-3d/string-art-print", priority: 0.8, freq: "weekly" as const },
     { path: "/custom-3d/living-photo", priority: 0.8, freq: "weekly" as const },
     { path: "/custom-3d/mirror-portrait", priority: 0.8, freq: "weekly" as const },
+    { path: "/custom-3d/invisible-photo", priority: 0.8, freq: "weekly" as const },
     ...["shadow-lamp", "ornament", "ornament-photo", "keychain", "two-names", "voice", "relief-map", "photo-album", "city-map"].map((p) => ({
       path: "/custom-3d/" + p,
       priority: 0.7,

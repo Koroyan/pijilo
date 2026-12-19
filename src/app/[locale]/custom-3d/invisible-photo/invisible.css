@@ -1,0 +1,21 @@
+/* Invisible photo */
+.iv-scene {background:#e9e1d3}
+.iv-scene .iv-canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.iv-scene .iv-canvas:active {cursor:grabbing}
+.iv-turn {position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:10px;width:min(380px,calc(100% - 28px));padding:7px 16px;border-radius:28px;background:#161419c4;backdrop-filter:blur(12px);color:#fff;font-size:13px;font-weight:650;white-space:nowrap}
+.iv-turn input {flex:1;min-width:60px;margin:0;accent-color:#fff}
+.iv-turn output {flex:0 0 2.6em;text-align:right;font-variant-numeric:tabular-nums;opacity:.8}
+.iv-forms .iv-form {flex:0 0 auto;width:14px;height:22px;border-radius:3px;background:linear-gradient(135deg,#ffffffd9,#dbe6eb80);box-shadow:inset 0 0 0 1.5px currentColor;opacity:.75}
+.iv-forms .iv-form[data-form=card-landscape] {width:22px;height:14px}
+.iv-forms .iv-form[data-form=square] {width:18px;height:18px}
+.iv-forms button {gap:9px}
+.iv-white-open {justify-self:start;margin-block:2px 6px}
+.iv-white {position:fixed;inset:0;z-index:1000;display:grid;place-items:end center;background:#fff;cursor:pointer}
+.iv-white span {margin-bottom:max(28px,env(safe-area-inset-bottom));color:#d4d4d4;font-size:13px}
+@media(max-width:530px){
+  .iv-forms button {gap:6px}
+  .iv-forms .iv-form {width:10px;height:16px}
+  .iv-forms .iv-form[data-form=card-landscape] {width:16px;height:10px}
+  .iv-forms .iv-form[data-form=square] {width:13px;height:13px}
+  .iv-turn {bottom:9px;gap:8px;padding:6px 13px;font-size:12px}
+}
