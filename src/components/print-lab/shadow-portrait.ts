@@ -1,6 +1,6 @@
 import type { Picture } from "./render";
 
-async function createSegmenter() {
+export async function createSegmenter() {
   const { FilesetResolver, ImageSegmenter } = await import("@mediapipe/tasks-vision");
   const files = await FilesetResolver.forVisionTasks("/vendor/mediapipe");
   files.assetLoaderPath = "/print-lab/vision-logs.js";

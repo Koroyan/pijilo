@@ -16,6 +16,10 @@ import { screwSpacing } from "./wall-mesh";
 import { lampExtras,lampJob,lampProject } from "./lamp-print";
 import { frontPalettes } from "./wall-front";
 import { heroColors, heroGrid, heroSpread } from "./hero-lamp";
+import { isLive, livePicks, liveSlots, type LiveModel } from "./live";
+import { inkNames, liveExtras, liveJob, livePreview, liveProject } from "./live-print";
+import { isMirror, mirrorPicks, mirrorSlots, type MirrorModel } from "./mirror";
+import { mirrorExtras, mirrorJob, mirrorParts, mirrorPreview, mirrorProject } from "./mirror-print";
 import {
   priceKeys,
   dualParts,
@@ -214,8 +218,71 @@ function lampGuide(m: ShadowModel, reference: string) {
   ].join("\n");
 }
 
+const colourNames: Record<string, string> = { white: "თეთრი", black: "შავი", navy: "მუქი ლურჯი", red: "წითელი", green: "მწვანე", wood: "ხის ფერი", sage: "ზეთისხილისფერი" };
+const paletteNames: Record<string, string> = { sunset: "მზის ჩასვლა", ocean: "ოკეანე", berry: "კენკრა", studio: "სტუდია" };
+const toneNames = ["ღია (ფონი)", "ღია ტონი", "მუქი ტონი", "შავი"];
+
+function liveGuide(m: LiveModel, reference: string) {
+  const slots = liveSlots(m.spec), inks = inkNames(m).join(" + ");
+  const ams = slots.names ? slots.names.map((n, i) => (i + 1) + " " + colourNames[n]) : slots.colors.map((c, i) => (i + 1) + " " + toneNames[i] + " " + c);
+  return [
+    "PIJILO · ცოცხალი ფოტო " + reference,
+    ...describe(m).details,
+    "",
+    "გახსენი 00-…-All.3mf Bambu Studio-ში როგორც პროექტი. ფირფიტები უკვე დალაგებულია, 100% მასშტაბით. ცალკეული STL/3MF მხოლოდ სათადარიგოა.",
+    "საქშენი 0.4 მმ · ფენა 0.2 მმ · საყრდენების გარეშე. AMS ბუდეები · " + ams.join(" · ") + ".",
+    "01 ჩარჩო ერთი მრავალფერიანი ობიექტია: ფუძე (01-Base), სურათი ზედა 0.4 მმ-ში (01-Paper + " + inks + "), არშია სურათის ირგვლივ (01-Border) და ორი რელსი (01-Rails). STL-ით ბეჭდვისას ყველა 01-* ფაილი ერთად შემოიტანე, ერთ ობიექტად, თითოეულს თავისი ფერი. ორიენტაცია არ შეცვალო.",
+    "02 ცხაური — შავი, ბრტყლად. ჭრილები 0.6 მმ-იანია: პირველი ფენა კარგად გაასწორე, ელეფანტის ფეხის კომპენსაცია (0.15 მმ) დატოვე. ბეჭდვის შემდეგ შუქზე გახედე — ყველა ჭრილი ბოლომდე ღია უნდა იყოს.",
+    "აწყობა: 02 ცხაური ჩარჩოზე დადე რელსებს შორის, ჭრილები ვერტიკალურად, თითის ჩასავლებები მარცხნივ და მარჯვნივ. 03 და 04 ზოლები რელსებზე დააწებე (ზედა და ქვედა), გარე კიდეებით ერთ ხაზზე: ზოლის შიდა კიდე ცხაურის კიდეს " + m.lip + " მმ-ით ფარავს. წებო ცხაურს არ უნდა მოხვდეს — ის თავისუფლად უნდა სრიალებდეს.",
+    "05 სადგამი: ჩარჩოს ქვედა კიდე ღარში ჩადე, ჩარჩო 12°-ით უკან გადაიხრება.",
+    "შემოწმება: ცხაური ნელა გადასწიე — სურათი ყოველ " + m.period.toFixed(1) + " მმ-ზე სრულ ციკლს გადის (" + m.n + " კადრი). თუ კადრები ერთმანეთში ირევა, ცხაური სურათს არ ეკვრის: ზოლები უფრო დაბლა დააწებე ან ცხაური გაასწორე.",
+    ...(m.spec.colors === 4 ? ["4 ფერი: ფერის ცვლა მხოლოდ სურათის ორ ზედა ფენაზეა (0.4 მმ), ამიტომ ნარჩენი ფილამენტი ცოტაა. ფონის ფერი ფუძესაც აკეთებს."] : []),
+    "Preview.png: ზემოთ დაწნული სურათი, ქვემოთ — თითოეული კადრი ცალკე, ისე, როგორც ჭრილებში ჩანს.",
+  ].join("\n");
+}
+
+function mirrorGuide(m: MirrorModel, reference: string) {
+  const slots = mirrorSlots(m.spec);
+  return [
+    "PIJILO · სარკის პორტრეტი " + reference,
+    ...describe(m).details,
+    "",
+    "გახსენი 00-…-All.3mf Bambu Studio-ში როგორც პროექტი: ერთი ფირფიტა, 100% მასშტაბით. ცალკეული STL/3MF მხოლოდ სათადარიგოა.",
+    "საქშენი 0.4 მმ · ფენა 0.2 მმ · საყრდენების გარეშე. AMS ბუდეები · " + slots.colors.map((c, i) => (i + 1) + " " + toneNames[i] + " " + c).join(" · ") + ".",
+    "01 ფირფიტა ერთი მრავალფერიანი ობიექტია: ფუძე (01-Base), სურათი ზედა 0.4 მმ-ში (" + mirrorParts.join(" + ") + ") და სარკის ბუდე (01-Socket, შავი). STL-ით ბეჭდვისას ყველა 01-* ფაილი ერთად შემოიტანე, ერთ ობიექტად, თითოეულს თავისი ფერი.",
+    "სარკე (ცალკე იყიდება): ცილინდრული სარკე, გარე დიამეტრი " + m.spec.size + " მმ, სიმაღლე მინიმუმ " + m.mirrorHeight + " მმ, გლუვი სარკისებური ზედაპირით (anamorphic cylinder mirror ან სარკისებრად გაპრიალებული უჟანგავი ფოლადის/ქრომის მილი). სარკის ფირით შემოხვეული მილი მხოლოდ სრულიად გლუვად გადაკრული გამოდგება: ყოველი ნაკეცი სურათს ამახინჯებს.",
+    "ბუდის შიდა დიამეტრი " + (2 * m.socketInner).toFixed(1) + " მმ-ია: ეტევა " + m.spec.size + "–" + +(2 * m.socketInner - .2).toFixed(1) + " მმ-იანი სარკე (" + (m.spec.size === 50 ? "2 ინჩიანი, 50.8 მმ მილიც" : "მაგ. 40 ან 41 მმ") + "). სარკე ვერტიკალურად ჩადე; თუ თამაშობს, ძირზე ლენტი შემოახვიე ან ორმხრივი წებოვანი ლენტით დაამაგრე.",
+    "შემოწმება: ფირფიტის წინ დადექი, სარკიდან დაახლოებით 40 სმ-ში, და ზემოდან დაახლოებით 40°-ით ჩაიხედე. სარკეში პორტრეტი სწორად უნდა ჩანდეს. ფირფიტაზე კი გაწელილი რკალია, ასეც უნდა იყოს.",
+    "Preview.png: მარცხნივ ფირფიტა, როგორც დაიბეჭდება, მარჯვნივ ის, რასაც სარკე აჩვენებს.",
+  ].join("\n");
+}
+
 export async function printFiles(model: PrintModel, reference = "", spec?: PrintSpec) {
   const prefix = "PIJILO-" + (reference ? reference + "-" : "");
+  if (isMirror(model)) {
+    const job = mirrorJob(model), project = mirrorProject(model, reference, job);
+    return {
+      name: prefix + "Mirror-Portrait-" + model.spec.size + ".zip",
+      data: zip([
+        { name: "00-" + project.name, data: project.data },
+        ...mirrorExtras(job),
+        { name: "Preview.png", data: await mirrorPreview(model) },
+        { name: "PIJILO-KA.txt", data: text(mirrorGuide(model, reference)) },
+      ]),
+    };
+  }
+  if (isLive(model)) {
+    const job = liveJob(model), project = liveProject(model, reference, job);
+    return {
+      name: prefix + "Living-Photo-" + model.spec.size + "-" + model.n + ".zip",
+      data: zip([
+        { name: "00-" + project.name, data: project.data },
+        ...liveExtras(job),
+        { name: "Preview.png", data: await livePreview(model) },
+        { name: "PIJILO-KA.txt", data: text(liveGuide(model, reference)) },
+      ]),
+    };
+  }
   if ("lamp" in model) {
     const job=lampJob(model);
     const project=lampProject(model,reference,job);
@@ -300,6 +367,30 @@ export const zipHeaders = (name: string, size: number) => ({
 
 /** One line per fact for the admin page and Telegram. */
 export function describe(model: PrintModel) {
+  if (isMirror(model)) {
+    const s = model.spec;
+    return {
+      title: "სარკის პორტრეტი",
+      variant: "სარკე Ø" + s.size + " მმ · ფირფიტა " + model.W + " × " + model.H + " მმ",
+      details: [
+        "სარკის პორტრეტი · 4 ფერი, პალიტრა „" + paletteNames[s.palette] + "“ (" + mirrorPicks(s).join(" ") + ") · კიდე: " + (s.frame === "black" ? "შავი" : "ღია"),
+        "სარკე Ø" + s.size + " მმ, სიმაღლე ≥ " + model.mirrorHeight + " მმ (ცალკე) · ხედი: წინიდან ~40 სმ, ~40° ზემოდან · უჯრა " + model.cols + " × " + model.rows,
+      ],
+    };
+  }
+  if (isLive(model)) {
+    const s = model.spec, four = s.colors === 4;
+    const picture = four ? "4 ფერი, პალიტრა „" + paletteNames[s.palette] + "“ (" + livePicks(s).join(" ") + ")" : colourNames[s.ink] + " თეთრზე";
+    const frame = four ? (s.frame === "black" ? "შავი" : "პალიტრის ღია ფერი") : colourNames[s.frame];
+    return {
+      title: "ცოცხალი ფოტო",
+      variant: model.W + " × " + model.H + " მმ · " + model.n + " კადრი · " + s.colors + " ფერი · " + (s.orient === "portrait" ? "ვერტიკალური" : "ჰორიზონტალური"),
+      details: [
+        "ცოცხალი ფოტო · სურათი: " + picture + " · ჩარჩო: " + frame + " · ცხაური: შავი · სადგამით",
+        "ზოლი 0.6 მმ · ბიჯი " + model.period.toFixed(1) + " მმ · " + model.cols + " ზოლი · ცხაურის სვლა " + model.travel + " მმ · ჩარჩო " + model.fw + " × " + model.fh + " მმ",
+      ],
+    };
+  }
   if ("lamp" in model) {
     const s = model.lamp;
     if (s.mount === "hero") return {

@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { isAdmin } from "@/lib/admin/auth";
 import { settings, folder, printFiles, zipHeaders, describe, dualViews, paintPreview, shadowPreview } from "@/lib/print-lab/server";
 import { lampProject } from "@/lib/print-lab/lamp-print";
+import { isLive } from "@/lib/print-lab/live";
+import { isMirror } from "@/lib/print-lab/mirror";
+import { mirrorPreview, mirrorProject } from "@/lib/print-lab/mirror-print";
+import { livePreview, liveProject } from "@/lib/print-lab/live-print";
 import { readSpec, readField, priceFor, flat, paintStrip, recipe, fieldBytes, topoFlat, type PrintModel, type PrintSpec } from "@/lib/print-lab/model";
 import { isLocale } from "@/i18n/config";
 import { allow, ipFrom } from "@/lib/server/rate-limit";
@@ -20,8 +24,8 @@ const hash = (value: Uint8Array) => createHash("sha256").update(value).digest("h
 const success = (reference: string) => Response.json({ reference }, { headers });
 const download = async (model: PrintModel, reference = "", spec?: PrintSpec, combined = false) => {
   if (combined) {
-    if (!("lamp" in model)) return error("fields");
-    const {name,data}=lampProject(model,reference);
+    if (!("lamp" in model) && !isLive(model) && !isMirror(model)) return error("fields");
+    const {name,data}=isMirror(model) ? mirrorProject(model,reference) : isLive(model) ? liveProject(model,reference) : lampProject(model,reference);
     return new Response(new Uint8Array(data),{headers:{...zipHeaders(name,data.length),"Content-Type":"model/3mf"}});
   }
   const { name, data } = await printFiles(model, reference, spec);
@@ -123,8 +127,9 @@ export async function POST(req: NextRequest) {
   const field = await fieldOf(f, spec);
   const model = field && readField(spec, field);
   if (!field || !model) return error("photo");
-  if (!("lamp" in model) && ("left" in model ? flat(model.left, 0.01) || flat(model.right, 0.01) : model.map ? topoFlat(model.ids) : flat(model.ids, 0))) return error("flat");
+  if (!("lamp" in model) && (isLive(model) || isMirror(model) ? flat(model.cells, 0) : "left" in model ? flat(model.left, 0.01) || flat(model.right, 0.01) : model.map ? topoFlat(model.ids) : flat(model.ids, 0))) return error("flat");
   const files = f.getAll("photo");
+  // A living photo sends one still of its clip; the clip itself stays on the customer's device.
   if (files.length !== (spec.product === "dual" || (spec.product === "shadow" && (spec.front?.source === "upload" || spec.inside === "upload")) ? 2 : spec.product === "topo" ? 0 : 1)) return error("photo");
   const sources: Buffer[] = [];
   for (const file of files) {
@@ -152,7 +157,7 @@ export async function POST(req: NextRequest) {
   const photos = ["preview.png", ...filenames].map((file) => "print-lab/" + ref + "/" + file);
   let saved = false;
   try {
-    const preview = "lamp" in model ? await shadowPreview(model) : "left" in model ? await dualViews(model) : await paintPreview(model, Math.min(6, 1800 / Math.max(model.w, model.h)));
+    const preview = isMirror(model) ? await mirrorPreview(model) : isLive(model) ? await livePreview(model) : "lamp" in model ? await shadowPreview(model) : "left" in model ? await dualViews(model) : await paintPreview(model, Math.min(6, 1800 / Math.max(model.w, model.h)));
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(join(dir, "preview.png"), preview, { mode: 0o600 });
     for (let i = 0; i < sources.length; i++) await writeFile(join(dir, filenames[i]), sources[i], { mode: 0o600 });

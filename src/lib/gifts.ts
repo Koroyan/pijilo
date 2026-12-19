@@ -17,6 +17,10 @@ export function gifts(locale: Locale): Gift[] {
   const item = (slug: string, image: string, group: GiftGroup, title: string, text: string, keywords = "") =>
     ({ slug, image: "/" + image + ".webp", group, title, text, keywords });
   return [
+    item("living-photo", "print-lab/living", "photos", t("ცოცხალი ფოტო", "Living photo", "Живое фото"),
+      t("მოკლე ვიდეო დაბეჭდილ სურათად: გადასწიე ცხაური და კადრი მოძრაობს.", "A short clip in print: slide the grille and the picture moves.", "Короткое видео в печати: сдвиньте решётку — и кадр оживает."), "ვიდეო მოძრავი ანიმაცია video animation scanimation видео анимация"),
+    item("mirror-portrait", "print-lab/mirror", "photos", t("სარკის პორტრეტი", "Mirror portrait", "Зеркальный портрет"),
+      t("ფირფიტაზე უცნაური რკალია, სარკის ცილინდრში კი შენი პორტრეტი აეწყობა.", "A strange arc on the plate becomes your portrait in a mirror cylinder.", "Странная дуга на пластине складывается в ваш портрет в зеркальном цилиндре."), "სარკე პორტრეტი ანამორფოზი mirror anamorphic illusion зеркало анаморфоз"),
     item("photo-album", "maker/album", "photos", t("ფოტოალბომი", "Photo book", "Фотоальбом"),
       t("შეარჩიე ყდა და შეაგროვე 3–15 ფოტო მინიატიურულ წიგნში.", "Design a cover and collect 3–15 photos in a miniature book.", "Оформите обложку и соберите от 3 до 15 фото в мини-книге."), "ალბომი წიგნი album book"),
     item("shadow-lamp", "print-lab/shadow", "lights", t("ჩრდილის სანათი", "Shadow lamp", "Теневой светильник"),

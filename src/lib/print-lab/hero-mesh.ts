@@ -84,7 +84,7 @@ export function panelTris(m: Hero, f: number, world = false, T = new Tris()) {
 
 const circle = (x: number, y: number, r: number, n = 40) =>
   Array.from({ length: n }, (_, i) => new Vector2(x + r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n)));
-const rect = (x0: number, y0: number, x1: number, y1: number) => [new Vector2(x0, y0), new Vector2(x1, y0), new Vector2(x1, y1), new Vector2(x0, y1)];
+export const rect = (x0: number, y0: number, x1: number, y1: number) => [new Vector2(x0, y0), new Vector2(x1, y0), new Vector2(x1, y1), new Vector2(x0, y1)];
 function arc(x: number, y: number, r: number, start: number, end: number, n: number) {
   return Array.from({ length: n + 1 }, (_, i) => {
     const a = start + (end - start) * i / n;
@@ -99,7 +99,7 @@ function keyhole(x: number, y: number) {
 export { keyholes } from "./hero-lamp.ts";
 
 /** A flat prism with holes between z0 and z1, closed and outward facing. */
-function prism(T: Tris, outer: Vector2[], holes: Vector2[][], z0: number, z1: number, at: (x: number, y: number, z: number) => V = (x, y, z) => [x, y, z]) {
+export function prism(T: Tris, outer: Vector2[], holes: Vector2[][], z0: number, z1: number, at: (x: number, y: number, z: number) => V = (x, y, z) => [x, y, z]) {
   const o = ShapeUtils.isClockWise(outer) ? [...outer].reverse() : [...outer];
   const hs = holes.map((h) => ShapeUtils.isClockWise(h) ? [...h] : [...h].reverse());
   const faces = ShapeUtils.triangulateShape(o, hs);
