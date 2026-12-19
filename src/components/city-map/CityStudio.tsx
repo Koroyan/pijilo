@@ -60,7 +60,7 @@ import { PersonalizedCheckout } from "../PersonalizedCheckout";
 import { AdminFiles, errorText, type Config } from "../print-lab/shared";
 import { AreaMap, type Area } from "./AreaMap";
 import { CityView, type CityViewHandle } from "./CityView";
-import { searchPlaces, type Place } from "./io";
+import { searchPlaces, type Place, findBorder, type BorderOption } from "./io";
 import type { CityJob, CityReply } from "./city.worker";
 
 type Step = 1 | 2 | 3;
@@ -144,8 +144,41 @@ export function CityStudio({ locale, settings, admin, initial, preview, drawing 
   const matches = (b: Border, q: string) => [b.ka,b.en,b.ru].some(n => n.toLowerCase() === q.toLowerCase().trim());
   const selectedBorder = spec.shape === "boundary" ? borders.find(b => matches(b,spec.place)) : undefined;
   const nearby = borders.find(b => matches(b,query) || matches(b,spec.place.split(",")[0]));
-  const localBorders = searchOpen && query.trim().length > 1 ? borders.filter(b =>
-    [b.ka,b.en,b.ru].some(n => n.toLowerCase().includes(query.trim().toLowerCase()))).slice(0,4) : [];
+  // Borders come from OpenStreetMap for any place; the saved city borders stand in when the map servers are out of reach.
+  const [borderOptions, setBorderOptions] = useState<BorderOption[]>([]);
+  const [borderOsm, setBorderOsm] = useState("");
+  const [borderBusy, setBorderBusy] = useState("");
+  const [borderNote, setBorderNote] = useState<"" | "none" | "fail" | "partial">("");
+  const borderAsk = useRef<AbortController | null>(null);
+  async function placeBorder(option?: BorderOption) {
+    borderAsk.current?.abort();
+    const ctl = (borderAsk.current = new AbortController());
+    setBorderBusy(option?.osm ?? "find");
+    setBorderNote("");
+    try {
+      const r = await findBorder(option ? { osm: option.osm, name: option.name, locale } : { lat: spec.lat, lon: spec.lon, name: spec.place, locale }, ctl.signal);
+      if (ctl.signal.aborted) return;
+      if (r.options) setBorderOptions(r.options);
+      if (!r.border) { setBorderNote(r.partial ? "fail" : "none"); return; }
+      if (r.partial) setBorderNote("partial");
+      const b = r.border;
+      setDraft(null);
+      setQuery("");
+      setSearchOpen(false);
+      setBorderOsm(b.osm);
+      update({ shape: "boundary", lat: b.lat, lon: b.lon, span: b.span, outline: b.outline, place: b.name });
+      refocus();
+      showMap();
+    } catch {
+      if (ctl.signal.aborted) return;
+      if (!option && nearby) chooseBorder(nearby);
+      else setBorderNote("fail");
+    } finally {
+      if (!ctl.signal.aborted) setBorderBusy("");
+    }
+  }
+  const areaKind = (o: BorderOption) => o.kind === "residential" ? t("დასახლება", "Built-up area", "Застройка") : o.kind === "place" ? t("ადგილი", "Place", "Место") : t("საზღვარი", "Boundary", "Граница");
+  const kmText = (v: number) => v < 1 ? Math.round(v * 1000) + " " + t("მ", "m", "м") : (v < 10 ? v.toFixed(1) : Math.round(v)) + " " + t("კმ", "km", "км");
   const free = fixed ? {shape:"square" as const,outline:undefined} : {};
   const refocus = () => setFocus(f => f+1);
   function showMap() {
@@ -279,6 +312,13 @@ export function CityStudio({ locale, settings, admin, initial, preview, drawing 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, searchOpen]);
   function choose(p: Place) {
+    borderAsk.current?.abort();
+    setBorderOptions([]);
+    setBorderOsm("");
+    setBorderBusy("");
+    setBorderNote("");
+    // The border is looked up at once, so it is ready when the customer asks for it.
+    void findBorder({ lat: Math.round(p.lat * 1e5) / 1e5, lon: Math.round(p.lon * 1e5) / 1e5, name: [p.name, p.detail].filter(Boolean).join(", ").slice(0, 120), locale }).catch(() => {});
     let span = 250;
     if (p.extent) {
       const [x0, y1, x1, y0] = p.extent;
@@ -588,12 +628,7 @@ export function CityStudio({ locale, settings, admin, initial, preview, drawing 
                   onChange={(e) => { setSearchOpen(true); setQuery(e.target.value); }}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") setSearchOpen(false);
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                      const match = localBorders.find((b) => matches(b, query));
-                      if (match) chooseBorder(match);
-                      else if (results?.length) choose(results[0]);
-                      else if (localBorders.length === 1) chooseBorder(localBorders[0]);
-                    }
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing && results?.length) choose(results[0]);
                   }}
                   placeholder={t("ქალაქი, უბანი ან მისამართი…", "Town, district or address…", "Город, район или адрес…")}
                   aria-label={t("ადგილის ძებნა", "Search a place", "Поиск места")}
@@ -604,12 +639,7 @@ export function CityStudio({ locale, settings, admin, initial, preview, drawing 
                   </button>
                 )}
               </div>
-              {!!localBorders.length && <div className="cm-chips">
-                {localBorders.map(b=><button type="button" key={b.id} onClick={()=>chooseBorder(b)}>
-                  <Pentagon size={14}/> {b[locale]} · {t("საზღვარი","Border","Граница")}
-                </button>)}
-              </div>}
-              {results && (!localBorders.length || !!results.length) && (
+              {results && (
                 <ul className="cm-results">
                   {results.length ? (
                     results.map((p, i) => (
@@ -645,7 +675,7 @@ export function CityStudio({ locale, settings, admin, initial, preview, drawing 
                 <legend>{t("ფორმა", "Shape", "Форма")}</legend>
                 <div className="cm-seg cm-shapes">
                   {(["square", "rect", "circle", "hexagon", "heart"] as const).map((s) => (
-                    <button key={s} type="button" aria-pressed={spec.shape === s} onClick={() => update({ shape:s, outline:undefined, span:Math.max(SPAN_MIN, Math.min(SPAN_MAX, spec.span)) })}>
+                    <button key={s} type="button" aria-pressed={spec.shape === s} onClick={() => { setBorderNote(""); update({ shape:s, outline:undefined, span:Math.max(SPAN_MIN, Math.min(SPAN_MAX, spec.span)) }); }}>
                       {shapeIcons[s]}
                       <small>
                         {
@@ -662,27 +692,34 @@ export function CityStudio({ locale, settings, admin, initial, preview, drawing 
                   ))}
                 </div>
                 <div className="cm-seg cm-cut">
-                  <button type="button" aria-pressed={spec.shape==="boundary"} onClick={()=>chooseBorder(selectedBorder ?? nearby ?? borders[0])}>
-                    {shapeIcons.boundary}{t("ადგილის ფორმა","Place border","По границе")}
+                  <button type="button" aria-pressed={spec.shape==="boundary"} disabled={borderBusy === "find"} onClick={()=>void placeBorder()}>
+                    {borderBusy === "find" ? <LoaderCircle className="lt-spin" size={18}/> : shapeIcons.boundary}{t("საზღვრით","Follow border","По границе")}
                   </button>
                   <button type="button" aria-pressed={spec.shape==="draw"} onClick={()=>beginDrawing(spec.shape==="draw")}>
                     {shapeIcons.draw}{spec.shape==="draw"?t("შეცვალე კონტური","Edit outline","Изменить контур"):t("დახატე","Draw shape","Нарисовать")}
                   </button>
                 </div>
               </fieldset>
+              {borderBusy === "find" && <p className="cm-border-note" role="status">{t("ვეძებთ საზღვარს რუკაზე… პირველად შეიძლება რამდენიმე წამი დასჭირდეს.", "Finding the border on the map… the first time can take a few seconds.", "Ищем границу на карте… в первый раз это может занять несколько секунд.")}</p>}
+              {borderNote && <div className="cm-border-note" role="alert">
+                <p>{borderNote === "partial"
+                  ? t("რუკის სერვერი ახლა დატვირთულია, ამიტომ სოფლის ან უბნის ზუსტი კონტური ჯერ ვერ ჩაიტვირთა. სცადე ხელახლა რამდენიმე წამში.", "The map server is busy, so the exact outline of the village or neighbourhood hasn’t loaded yet. Try again in a few seconds.", "Сервер карты сейчас загружен, поэтому точный контур села или района ещё не загрузился. Попробуйте ещё раз через несколько секунд.")
+                  : borderNote === "none"
+                  ? t("ამ ადგილს რუკაზე საზღვარი არ აქვს. დახატე შენი კონტური ან აირჩიე სხვა ფორმა.", "This place has no border on the map. Draw your own outline or pick another shape.", "У этого места нет границы на карте. Нарисуйте свой контур или выберите другую форму.")
+                  : t("რუკის სერვერი ახლა არ პასუხობს. სცადე ცოტა ხანში.", "The map server isn’t answering right now. Please try again shortly.", "Сервер карты сейчас не отвечает. Попробуйте чуть позже.")}</p>
+                {borderNote === "none" ? <button type="button" className="b-quiet" onClick={()=>{setBorderNote("");beginDrawing(false);}}>{shapeIcons.draw}{t("დახატე კონტური","Draw an outline","Нарисовать контур")}</button>
+                  : <button type="button" className="b-quiet" onClick={()=>void placeBorder()}><RotateCcw size={15}/>{t("ხელახლა ცდა","Try again","Повторить")}</button>}
+              </div>}
               {spec.shape==="boundary" && (
                 <div className="cm-borders">
-                  <label>{t("ქალაქი ან რაიონი","City or district","Город или район")}
-                    <select value={selectedBorder?.id} onChange={(e)=>{const b=borders.find(b=>b.id===e.target.value);if (b) chooseBorder(b);}}>
-                      {["city","district"].map(kind=><optgroup key={kind} label={kind==="city"?t("ქალაქები","Cities","Города"):t("თბილისის რაიონები","Tbilisi districts","Районы Тбилиси")}>
-                        {borders.filter(b=>b.kind===kind).map(b=><option key={b.id} value={b.id}>{b[locale]}</option>)}
-                      </optgroup>)}
-                    </select>
-                  </label>
-                  <div className="cm-chips">
-                    {borders.filter(b=>["tbilisi","saburtalo","vake","batumi"].includes(b.id)).map(b=><button key={b.id} type="button" aria-pressed={b===selectedBorder} onClick={()=>chooseBorder(b)}>{b[locale]}</button>)}
-                  </div>
-                  <small>© <a href={"https://www.openstreetmap.org/relation/"+selectedBorder?.osm.slice(1)} target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
+                  {borderOptions.length > 1 && <b>{t("რომელი საზღვარი?","Which border?","Какая граница?")}</b>}
+                  {borderOptions.length > 1 && <div className="cm-border-list">
+                    {borderOptions.map(o=><button key={o.osm} type="button" aria-pressed={o.osm===borderOsm} disabled={!!borderBusy} onClick={()=>void placeBorder(o)}>
+                      {borderBusy===o.osm ? <LoaderCircle className="lt-spin" size={15}/> : <Pentagon size={15}/>}
+                      <span><b>{o.name}</b><small>{areaKind(o)} · {kmText(o.km)}</small></span>
+                    </button>)}
+                  </div>}
+                  <small>{t("საზღვარი","Border","Граница")}: © <a href={borderOsm.startsWith("T") ? "https://www.openstreetmap.org/#map=15/"+spec.lat+"/"+spec.lon : "https://www.openstreetmap.org/"+(borderOsm.startsWith("W")?"way/":"relation/")+(borderOsm.slice(1)||selectedBorder?.osm.slice(1)||"")} target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
                 </div>
               )}
               {spec.shape==="draw" && <button type="button" className="b-quiet" onClick={()=>beginDrawing(false)}>{t("თავიდან დახატე","Redraw","Нарисовать заново")}</button>}

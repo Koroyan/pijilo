@@ -75,6 +75,18 @@ export const browserIO: CityIO = {
 
 export type Place = { name: string; detail: string; lat: number; lon: number; extent?: [number, number, number, number] };
 
+/** An area around a place that has a border on OpenStreetMap: the place itself, its district, its municipality… */
+export type BorderOption = { osm: string; name: string; kind: "place" | "admin" | "residential"; km: number };
+export type FoundBorder = { lat: number; lon: number; span: number; outline: [number, number][]; osm: string; name: string };
+/** A border from our server (OpenStreetMap): by place, with the other areas there, or one area by its id. */
+export async function findBorder(p: { lat?: number; lon?: number; name: string; osm?: string; locale: string }, signal?: AbortSignal) {
+  const url = new URL("/api/city-map/border", location.origin);
+  for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw Error("border");
+  return (await res.json()) as { border: FoundBorder | null; options: BorderOption[] | null; partial?: boolean };
+}
+
 /** Place search (Photon, OpenStreetMap data). Georgian, Latin and Cyrillic names all work. */
 export async function searchPlaces(q: string, near?: { lat: number; lon: number }, signal?: AbortSignal): Promise<Place[]> {
   const url = new URL("https://photon.komoot.io/api/");
